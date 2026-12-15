@@ -1,1224 +1,2239 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="dark">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Estrelas.mar</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --bg-deep: #04050c;
-      --glass-bg: rgba(16, 20, 38, 0.42);
-      --glass-border: rgba(255, 255, 255, 0.16);
-      --glass-highlight: rgba(255, 255, 255, 0.35);
-      --accent-sun: #ff9d3b;
-      --accent-earth: #38bdf8;
-      --accent-nebula: #c084fc;
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
-    }
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Estrelas.mar — Espaço 3D Interativo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Poppins', 'Arial', 'sans-serif'],
+                        display: ['Poppins', 'Arial', 'sans-serif'],
+                    },
+                    colors: {
+                        g: {
+                            surface: '#0B0E14',
+                            card: '#1F242C',
+                            container: '#282E38',
+                            outline: '#3A414E',
+                            text: '#F1F3F4',
+                            subtext: '#A8B0BC',
+                            terracotta: '#E88D67',
+                            terracottaLight: 'rgba(232, 141, 103, 0.16)',
+                            terracottaDark: '#F2A98A',
+                            sage: '#7EC8A3',
+                            sageLight: 'rgba(126, 200, 163, 0.15)',
+                            cosmic: '#7AA2F7',
+                            cosmicLight: 'rgba(122, 162, 247, 0.16)',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        html {
+            overflow-y: scroll;
+            scrollbar-gutter: stable;
+            background-color: #0B0E14;
+        }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
+        body {
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            background-color: #0B0E14;
+        }
 
-    html, body {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: radial-gradient(circle at 50% 45%, #0c1229 0%, #04050c 72%, #020206 100%);
-      color: var(--text-main);
-      font-family: 'Outfit', sans-serif;
-      user-select: none;
-    }
+        /* =========================================================
+           PALCO ESPACIAL 3D E DESFOQUE DE ESTRELAS AO FUNDO
+           ========================================================= */
+        #space-stage {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            overflow: hidden;
+            background: radial-gradient(ellipse at 25% 45%, #161B29 0%, #0B0E14 55%, #06080C 100%);
+        }
 
-    /* Camada do Canvas 3D */
-    #space-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-      cursor: grab;
-    }
-    #space-canvas:active {
-      cursor: grabbing;
-    }
+        #stars-sharp-canvas,
+        #stars-blurred-canvas,
+        #space-3d-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
 
-    /* Estrelas de 4 pontas decorativas em CSS (fundo profundo) */
-    .four-point-stars {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 2;
-      overflow: hidden;
-    }
+        #stars-sharp-canvas {
+            z-index: 1;
+            transition:
+                filter 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: opacity, transform;
+        }
 
-    .star-4p {
-      position: absolute;
-      width: var(--size, 14px);
-      height: var(--size, 14px);
-      opacity: 0.75;
-      animation: twinkle4p var(--dur, 4s) ease-in-out infinite;
-      animation-delay: var(--delay, 0s);
-      filter: drop-shadow(0 0 6px var(--glow, rgba(255,255,255,0.6)));
-    }
+        #stars-blurred-canvas {
+            z-index: 2;
+            opacity: 0;
+            pointer-events: none;
+            transition:
+                opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: opacity, transform;
+        }
 
-    .star-4p svg {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
+        /* Estado focado: estrelas atrás do Sol/Terra desfocam suavemente */
+        #space-stage.is-focused #stars-sharp-canvas {
+            opacity: 0.18;
+            transform: scale(1.05);
+        }
 
-    @keyframes twinkle4p {
-      0%, 100% {
-        transform: scale(0.72) rotate(0deg);
-        opacity: 0.35;
-      }
-      50% {
-        transform: scale(1.18) rotate(12deg);
-        opacity: 1;
-      }
-    }
+        @media (min-width: 768px) {
+            #space-stage.is-focused #stars-sharp-canvas {
+                filter: blur(10px) brightness(0.65);
+            }
+        }
 
-    /* HUD Superior Minimalista */
-    .top-hud {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      z-index: 10;
-      padding: 24px 32px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      pointer-events: none;
-    }
+        #space-stage.is-focused #stars-blurred-canvas {
+            opacity: 1;
+            transform: scale(1.05);
+        }
 
-    .brand-box {
-      pointer-events: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
+        #space-3d-canvas {
+            z-index: 3;
+            cursor: grab;
+            touch-action: none;
+        }
 
-    /* Título com Glitch de 3 ciclos colorindo letras e voltando ao branco */
-    .brand-title {
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: clamp(1.75rem, 3.5vw, 2.5rem);
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      color: #ffffff;
-      display: inline-flex;
-      cursor: pointer;
-      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
-    }
+        #space-3d-canvas:active {
+            cursor: grabbing;
+        }
 
-    .brand-title span {
-      display: inline-block;
-      transition: color 0.15s ease, transform 0.15s ease, text-shadow 0.15s ease;
-    }
+        #space-3d-canvas.is-hovering-astro {
+            cursor: pointer;
+        }
 
-    .brand-title.glitch-active span {
-      animation: letterGlitchCycle 0.55s cubic-bezier(0.25, 0.46, 0.45, 0.94) 3 forwards;
-      animation-delay: calc(var(--i) * 0.035s);
-    }
+        /* Linha conectora óptica entre o astro 3D e o card da Wikipédia */
+        #connector-svg {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 19;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
 
-    @keyframes letterGlitchCycle {
-      0% {
-        color: #ffffff;
-        transform: translate(0, 0) skewX(0deg);
-        text-shadow: none;
-      }
-      22% {
-        color: #ff9d3b;
-        transform: translate(-2px, 1px) skewX(-10deg);
-        text-shadow: 2px 0 #38bdf8, -2px 0 #f43f5e;
-      }
-      48% {
-        color: #38bdf8;
-        transform: translate(2px, -1px) skewX(8deg);
-        text-shadow: -2px 0 #c084fc, 2px 0 #facc15;
-      }
-      74% {
-        color: #c084fc;
-        transform: translate(-1px, -1px) skewX(-4deg);
-        text-shadow: 1px 0 #34d399;
-      }
-      100% {
-        color: #ffffff;
-        transform: translate(0, 0) skewX(0deg);
-        text-shadow: none;
-      }
-    }
+        #connector-svg.is-visible {
+            opacity: 1;
+        }
 
-    .brand-subtitle {
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      letter-spacing: 0.04em;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
+        /* Card flutuante da Wikipédia ao lado do astro clicado */
+        #astro-wiki-card {
+            position: fixed;
+            z-index: 25;
+            width: min(390px, calc(100vw - 2rem));
+            opacity: 0;
+            pointer-events: none;
+            transform: translate3d(0, 14px, 0) scale(0.95);
+            transition:
+                opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.52s cubic-bezier(0.22, 1.12, 0.36, 1);
+            will-change: transform, opacity, left, top;
+        }
 
-    .mode-pill {
-      pointer-events: auto;
-      padding: 8px 16px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      font-size: 0.8rem;
-      color: #e2e8f0;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.2);
-    }
+        #astro-wiki-card.is-open {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translate3d(0, 0, 0) scale(1);
+        }
 
-    .mode-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #34d399;
-      box-shadow: 0 0 10px #34d399;
-    }
+        /* =========================================================
+           BOTÕES DA BARRA DE NAVEGAÇÃO (BOING FLUIDO)
+           ========================================================= */
+        nav .nav-pill {
+            width: 2.5rem;
+            min-width: 2.5rem;
+            height: 2.5rem;
+            padding-left: 0;
+            padding-right: 0;
+            gap: 0;
+            justify-content: center;
+            transition:
+                width 0.44s cubic-bezier(0.25, 1, 0.5, 1),
+                padding-left 0.44s cubic-bezier(0.25, 1, 0.5, 1),
+                padding-right 0.44s cubic-bezier(0.25, 1, 0.5, 1),
+                gap 0.44s cubic-bezier(0.25, 1, 0.5, 1),
+                transform 0.48s cubic-bezier(0.34, 1.38, 0.64, 1),
+                background-color 0.32s ease,
+                border-color 0.32s ease,
+                box-shadow 0.32s ease;
+        }
 
-    /* Seletor rápido inferior */
-    .bottom-dock {
-      position: fixed;
-      bottom: 26px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 10;
-      display: flex;
-      gap: 12px;
-      padding: 8px;
-      border-radius: 999px;
-      background: rgba(12, 16, 32, 0.55);
-      border: 1px solid var(--glass-border);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 var(--glass-highlight);
-    }
+        nav .nav-pill .nav-static-icon {
+            width: 1rem;
+            height: 1rem;
+            flex-shrink: 0;
+            transition: transform 0.52s cubic-bezier(0.34, 1.45, 0.64, 1);
+        }
 
-    .dock-btn {
-      border: none;
-      background: transparent;
-      color: var(--text-main);
-      font-family: 'Outfit', sans-serif;
-      font-size: 0.92rem;
-      font-weight: 600;
-      padding: 10px 20px;
-      border-radius: 999px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-      position: relative;
-      overflow: hidden;
-    }
+        nav .nav-pill .nav-expand-label {
+            display: inline-block;
+            max-width: 0;
+            opacity: 0;
+            overflow: hidden;
+            white-space: nowrap;
+            transform: translateX(-6px);
+            transition:
+                max-width 0.42s cubic-bezier(0.25, 1, 0.5, 1),
+                opacity 0.22s ease,
+                transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+        }
 
-    .dock-btn::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: 999px;
-      opacity: 0;
-      transition: opacity 0.3s ease;
-      z-index: -1;
-    }
+        nav .nav-pill.nav-expanded {
+            width: var(--pill-expanded-w, auto);
+            padding-left: 0.875rem;
+            padding-right: 0.95rem;
+            gap: 0.45rem;
+            transition:
+                width 0.58s cubic-bezier(0.34, 1.38, 0.64, 1),
+                padding-left 0.58s cubic-bezier(0.34, 1.38, 0.64, 1),
+                padding-right 0.58s cubic-bezier(0.34, 1.38, 0.64, 1),
+                gap 0.58s cubic-bezier(0.34, 1.38, 0.64, 1),
+                transform 0.52s cubic-bezier(0.34, 1.38, 0.64, 1),
+                background-color 0.32s ease,
+                border-color 0.32s ease,
+                box-shadow 0.32s ease;
+        }
 
-    .dock-btn[data-body="sun"]::before {
-      background: linear-gradient(135deg, rgba(255, 157, 59, 0.35), rgba(244, 63, 94, 0.25));
-    }
+        nav .nav-pill.nav-expanded .nav-static-icon {
+            transform: scale(1.1);
+        }
 
-    .dock-btn[data-body="earth"]::before {
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.35), rgba(52, 211, 153, 0.25));
-    }
+        nav .nav-pill.nav-expanded .nav-expand-label {
+            max-width: 14rem;
+            opacity: 1;
+            transform: translateX(0);
+            transition:
+                max-width 0.58s cubic-bezier(0.34, 1.38, 0.64, 1),
+                opacity 0.34s ease 0.08s,
+                transform 0.54s cubic-bezier(0.34, 1.35, 0.64, 1) 0.04s;
+        }
 
-    .dock-btn:hover::before,
-    .dock-btn.active::before {
-      opacity: 1;
-    }
+        /* Pílula de Marca: boing leve no título */
+        #brand-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: flex-start;
+            position: relative;
+        }
 
-    .dock-btn.active {
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
-    }
+        @keyframes brandTitlePopBoing {
+            0% { transform: scale(0.88); }
+            48% { transform: scale(1.1); }
+            76% { transform: scale(0.97); }
+            100% { transform: scale(1); }
+        }
 
-    .orb-icon {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-    }
-    .orb-sun {
-      background: radial-gradient(circle at 30% 30%, #fff7ed, #ff9d3b 55%, #ea580c);
-      box-shadow: 0 0 10px #ff9d3b;
-    }
-    .orb-earth {
-      background: radial-gradient(circle at 30% 30%, #bae6fd, #0284c7 60%, #10b981);
-      box-shadow: 0 0 10px #38bdf8;
-    }
+        #brand-pill-title {
+            display: inline-block;
+            pointer-events: none;
+        }
 
-    /* Rótulos flutuantes 3D projetados */
-    .planet-tag {
-      position: fixed;
-      z-index: 6;
-      pointer-events: none;
-      transform: translate(-50%, -50%);
-      padding: 5px 12px;
-      border-radius: 999px;
-      background: rgba(10, 14, 28, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      font-size: 0.78rem;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      color: #fff;
-      transition: opacity 0.25s ease;
-      white-space: nowrap;
-    }
+        #brand-pill-title.brand-title-pop {
+            animation: brandTitlePopBoing 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
 
-    /* Overlay de desfoque atrás do Card */
-    .card-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 20;
-      background: rgba(3, 5, 14, 0.32);
-      backdrop-filter: blur(0px);
-      -webkit-backdrop-filter: blur(0px);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.45s ease, backdrop-filter 0.45s ease, -webkit-backdrop-filter 0.45s ease;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
+        .header-nav-group {
+            opacity: 1;
+            transition:
+                opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+        }
 
-    .card-backdrop.open {
-      opacity: 1;
-      pointer-events: auto;
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-    }
+        /* Setas laterais em Liquid Glass */
+        .page-arrow-btn {
+            transition:
+                opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.45s cubic-bezier(0.34, 1.38, 0.64, 1),
+                border-color 0.25s ease,
+                box-shadow 0.3s ease;
+        }
 
-    /* Card Liquid Glass com borda gradiente e animação Slide-Down */
-    .wiki-card {
-      position: relative;
-      width: 100%;
-      max-width: 520px;
-      max-height: 82vh;
-      border-radius: 28px;
-      padding: 28px;
-      background: linear-gradient(145deg, rgba(24, 30, 56, 0.68), rgba(10, 13, 28, 0.78));
-      backdrop-filter: blur(28px) saturate(160%);
-      -webkit-backdrop-filter: blur(28px) saturate(160%);
-      box-shadow:
-        0 30px 70px rgba(0, 0, 0, 0.65),
-        inset 0 1px 1px rgba(255, 255, 255, 0.38),
-        inset 0 -1px 1px rgba(255, 255, 255, 0.08);
-      transform: translateY(-48px) scale(0.95);
-      opacity: 0;
-      transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease;
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-      overflow: hidden;
-    }
+        .page-arrow-btn:hover:not(.is-disabled) {
+            border-color: rgba(255, 255, 255, 0.42);
+            transform: scale(1.08);
+        }
 
-    /* Borda gradiente colorida estilo Liquid Glass */
-    .wiki-card::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: 28px;
-      padding: 1.5px;
-      background: linear-gradient(135deg, #ff9d3b, #c084fc, #38bdf8, #34d399);
-      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-      -webkit-mask-composite: xor;
-      mask-composite: exclude;
-      pointer-events: none;
-    }
+        .page-arrow-btn.is-disabled {
+            opacity: 0.22;
+            pointer-events: none;
+            transform: scale(0.88);
+        }
 
-    .card-backdrop.open .wiki-card {
-      transform: translateY(0) scale(1);
-      opacity: 1;
-    }
+        /* =========================================================
+           VIDRO REALISTA (DARK OPTICAL GLASS — DESKTOP)
+           ========================================================= */
+        .liquid-glass {
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(
+                165deg,
+                rgba(255, 255, 255, 0.11) 0%,
+                rgba(255, 255, 255, 0.04) 48%,
+                rgba(255, 255, 255, 0.07) 100%
+            );
+            backdrop-filter: blur(26px) saturate(180%) brightness(1.08);
+            -webkit-backdrop-filter: blur(26px) saturate(180%) brightness(1.08);
+            border: 1.5px solid rgba(255, 255, 255, 0.18);
+            border-top-color: rgba(255, 255, 255, 0.34);
+            border-bottom-color: rgba(255, 255, 255, 0.22);
+            box-shadow:
+                0 10px 28px -6px rgba(0, 0, 0, 0.72),
+                inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
+                inset 0 -1px 0.5px rgba(255, 255, 255, 0.12);
+        }
 
-    .card-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-    }
+        .liquid-glass::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(
+                220px circle at var(--mx, 50%) var(--my, 50%),
+                rgba(255, 255, 255, 0.13) 0%,
+                transparent 65%
+            );
+            opacity: 0;
+            transition: opacity 0.35s ease;
+            pointer-events: none;
+        }
 
-    .card-title-group {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
+        .liquid-glass.glass-refracting::before {
+            opacity: 1;
+        }
 
-    /* Borda circular gradiente ao redor do ícone/foto do astro */
-    .astro-avatar-ring {
-      width: 54px;
-      height: 54px;
-      border-radius: 50%;
-      padding: 2.5px;
-      background: conic-gradient(from 0deg, #ff9d3b, #f43f5e, #c084fc, #38bdf8, #ff9d3b);
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-      animation: spinRing 4s linear 1 forwards;
-    }
+        .liquid-glass::after {
+            content: "";
+            position: absolute;
+            left: 16%;
+            right: 16%;
+            bottom: 0;
+            height: 1.5px;
+            background: linear-gradient(
+                90deg,
+                transparent 0%,
+                rgba(255, 255, 255, 0.45) 50%,
+                transparent 100%
+            );
+            opacity: 0.35;
+            transition: opacity 0.3s ease, left 0.3s ease, right 0.3s ease;
+            pointer-events: none;
+        }
 
-    @keyframes spinRing {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
-    }
+        .liquid-glass:hover::after,
+        .liquid-glass.glass-refracting::after {
+            opacity: 0.85;
+            left: 8%;
+            right: 8%;
+        }
 
-    .astro-avatar-inner {
-      width: 100%;
-      height: 100%;
-      border-radius: 50%;
-      background: #080b18;
-      overflow: hidden;
-      display: grid;
-      place-items: center;
-    }
+        .liquid-glass-active {
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(
+                165deg,
+                rgba(255, 255, 255, 0.22) 0%,
+                rgba(255, 255, 255, 0.12) 100%
+            );
+            backdrop-filter: blur(26px) saturate(200%);
+            -webkit-backdrop-filter: blur(26px) saturate(200%);
+            color: #FFFFFF !important;
+            border: 1.5px solid rgba(255, 255, 255, 0.42);
+            box-shadow:
+                0 10px 26px -6px rgba(0, 0, 0, 0.72),
+                inset 0 1px 1px rgba(255, 255, 255, 0.45);
+        }
 
-    .astro-avatar-inner img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
+        .liquid-glass-active::after {
+            content: "";
+            position: absolute;
+            left: 20%;
+            right: 20%;
+            bottom: 0;
+            height: 2px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.75);
+            pointer-events: none;
+        }
 
-    .card-title-text h2 {
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: 1.65rem;
-      font-weight: 700;
-      line-height: 1.1;
-      background: linear-gradient(90deg, #ffffff, #cbd5e1);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
+        /* =========================================================
+           FÍSICA DE PRESSIONAR + PUXAR BORDA SEM TIRAR DO LUGAR
+           ========================================================= */
+        .g-press {
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            transition:
+                transform 0.68s cubic-bezier(0.22, 1.12, 0.36, 1),
+                border-radius 0.68s cubic-bezier(0.22, 1.12, 0.36, 1),
+                background-color 0.32s ease,
+                border-color 0.32s ease;
+        }
 
-    .card-title-text span {
-      font-size: 0.82rem;
-      color: var(--text-muted);
-    }
+        @media (min-width: 768px) {
+            .g-press {
+                will-change: transform, border-radius;
+            }
+            nav .nav-pill {
+                will-change: width;
+            }
+            nav .nav-pill .nav-expand-label {
+                will-change: opacity, transform;
+            }
+            #brand-pill-title {
+                will-change: transform;
+            }
+            .nav-letter {
+                will-change: transform;
+            }
+        }
 
-    .close-btn {
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(255, 255, 255, 0.08);
-      color: #fff;
-      font-size: 1.2rem;
-      cursor: pointer;
-      display: grid;
-      place-items: center;
-      transition: background 0.2s ease, transform 0.2s ease;
-    }
+        .g-press.is-dragging {
+            cursor: pointer;
+            transition: none !important;
+        }
 
-    .close-btn:hover {
-      background: rgba(255, 255, 255, 0.18);
-      transform: scale(1.06);
-    }
+        .g-ripple {
+            position: absolute;
+            border-radius: 50%;
+            transform: scale(0);
+            animation: gRippleAnim 0.85s cubic-bezier(0.2, 0, 0, 1) forwards;
+            background: rgba(255, 255, 255, 0.14);
+            pointer-events: none;
+        }
 
-    .card-stats {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-    }
+        @keyframes gRippleAnim {
+            to {
+                transform: scale(3.2);
+                opacity: 0;
+            }
+        }
 
-    .stat-chip {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 16px;
-      padding: 10px 12px;
-    }
+        @keyframes gFadeUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
 
-    .stat-label {
-      font-size: 0.72rem;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
+        .g-enter {
+            animation: gFadeUp 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+        }
 
-    .stat-value {
-      font-size: 0.92rem;
-      font-weight: 600;
-      color: #fff;
-      margin-top: 2px;
-    }
+        .nav-letter {
+            display: inline-block;
+            transition: transform 0.62s cubic-bezier(0.22, 1.15, 0.36, 1), letter-spacing 0.62s cubic-bezier(0.22, 1.15, 0.36, 1);
+        }
 
-    .card-body {
-      overflow-y: auto;
-      padding-right: 6px;
-      font-size: 0.98rem;
-      line-height: 1.65;
-      color: #e2e8f0;
-      user-select: text;
-    }
+        .nav-letter.letter-pop {
+            transform: scaleX(1.12) scaleY(1.05) translateY(-1px);
+        }
 
-    .card-body::-webkit-scrollbar {
-      width: 5px;
-    }
-    .card-body::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, 0.2);
-      border-radius: 999px;
-    }
+        /* Indicadores de página inferiores com boing (Desktop) */
+        .page-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.28);
+            transition:
+                width 0.48s cubic-bezier(0.34, 1.38, 0.64, 1),
+                background-color 0.32s ease,
+                transform 0.35s cubic-bezier(0.34, 1.38, 0.64, 1);
+            cursor: pointer;
+        }
 
-    .card-footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding-top: 10px;
-      border-top: 1px solid rgba(255, 255, 255, 0.1);
-      font-size: 0.8rem;
-      color: var(--text-muted);
-    }
+        .page-dot:hover {
+            background: rgba(255, 255, 255, 0.55);
+            transform: scale(1.15);
+        }
 
-    .wiki-link {
-      color: #38bdf8;
-      text-decoration: none;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      transition: color 0.2s ease;
-    }
-    .wiki-link:hover {
-      color: #7dd3fc;
-      text-decoration: underline;
-    }
+        .page-dot.is-active {
+            width: 26px;
+            background: #E88D67;
+        }
 
-    /* Skeleton Loader */
-    .skeleton {
-      height: 14px;
-      border-radius: 8px;
-      background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.16) 50%, rgba(255,255,255,0.06) 75%);
-      background-size: 200% 100%;
-      animation: shimmer 1.4s infinite;
-      margin-bottom: 10px;
-    }
-    @keyframes shimmer {
-      0% { background-position: 200% 0; }
-      100% { background-position: -200% 0; }
-    }
+        /* =========================================================
+           NAVEGAÇÃO LATERAL DESLIZANTE (3 PÁGINAS)
+           ========================================================= */
+        .slides-viewport {
+            overflow: hidden;
+            width: 100%;
+            position: relative;
+            z-index: 10;
+            flex: 1 0 auto;
+            display: flex;
+            flex-direction: column;
+            pointer-events: none;
+        }
 
-    @media (max-width: 640px) {
-      .top-hud {
-        padding: 16px 18px;
-      }
-      .mode-pill span.mode-text {
-        display: none;
-      }
-      .wiki-card {
-        padding: 20px;
-        border-radius: 24px;
-      }
-      .card-stats {
-        grid-template-columns: 1fr 1fr;
-      }
-      .card-stats .stat-chip:last-child {
-        grid-column: span 2;
-      }
-    }
-  </style>
+        .slides-track {
+            display: flex;
+            align-items: flex-start;
+            width: 300%;
+            flex: 1 0 auto;
+            overflow: visible;
+            transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: transform;
+        }
+
+        .slide-panel {
+            width: 33.333333%;
+            flex-shrink: 0;
+            overflow: visible;
+            transition: opacity 0.45s ease;
+        }
+
+        .slide-panel.inactive-panel {
+            height: 0;
+            min-height: 0;
+            padding-top: 0;
+            padding-bottom: 0;
+            overflow: hidden;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Barra de rolagem discreta dentro do card da Wikipédia */
+        .wiki-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .wiki-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .wiki-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 999px;
+        }
+
+        /* =========================================================
+           MODO ULTRA OTIMIZADO PARA CELULARES (< 768px)
+           ========================================================= */
+        @media (max-width: 767px) {
+            #brand-pill.liquid-glass,
+            .quick-astro-btn.liquid-glass,
+            #header-nav-group.liquid-glass {
+                background: rgba(22, 27, 36, 0.86);
+                backdrop-filter: blur(8px);
+                -webkit-backdrop-filter: blur(8px);
+                box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+            }
+
+            /* Cartões e botões internos: zero backdrop-filter no celular para 60fps constantes */
+            .mobile-card-compact.liquid-glass,
+            #astro-wiki-card.liquid-glass,
+            nav .nav-pill.liquid-glass {
+                background: linear-gradient(
+                    165deg,
+                    rgba(34, 40, 50, 0.95) 0%,
+                    rgba(22, 26, 34, 0.94) 100%
+                );
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+                contain: layout style paint;
+            }
+
+            nav .nav-pill.liquid-glass {
+                background: rgba(255, 255, 255, 0.06);
+                box-shadow: none;
+            }
+
+            nav .nav-pill.liquid-glass-active {
+                background: linear-gradient(
+                    165deg,
+                    rgba(255, 255, 255, 0.24) 0%,
+                    rgba(255, 255, 255, 0.14) 100%
+                );
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+                box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+            }
+
+            .liquid-glass::before,
+            .liquid-glass::after {
+                display: none !important;
+            }
+
+            .slide-panel.inactive-panel {
+                content-visibility: hidden;
+            }
+
+            .g-press {
+                transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+            }
+
+            .g-press:active {
+                transform: scale(0.95);
+                transition: transform 0.08s ease-out;
+            }
+
+            .g-enter {
+                animation-duration: 0.38s;
+            }
+
+            .slides-track {
+                transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+
+            #glass-header {
+                padding-top: 0.7rem;
+                padding-bottom: 0.45rem;
+            }
+
+            #brand-pill {
+                height: 2.65rem;
+                padding-left: 0.8rem;
+                padding-right: 0.95rem;
+                gap: 0.5rem;
+            }
+
+            #brand-pill > span:first-child {
+                width: 1.55rem;
+                height: 1.55rem;
+            }
+
+            #brand-pill-title {
+                font-size: 0.92rem;
+            }
+
+            .quick-astro-btn {
+                height: 2.65rem !important;
+                padding-left: 0.75rem !important;
+                padding-right: 0.75rem !important;
+                font-size: 0.75rem !important;
+            }
+
+            /* Barra de navegação embaixo centralizada */
+            #header-nav-group {
+                position: fixed;
+                bottom: 0.95rem;
+                left: 50%;
+                transform: translate3d(-50%, 0, 0);
+                z-index: 40;
+                height: 3.55rem;
+                padding: 0.35rem;
+                gap: 0.35rem;
+                border-radius: 9999px;
+            }
+
+            nav .nav-pill {
+                width: 2.85rem;
+                min-width: 2.85rem;
+                height: 2.85rem;
+                font-size: 0.83rem;
+                font-weight: 600;
+            }
+
+            nav .nav-pill .nav-static-icon {
+                width: 1.2rem;
+                height: 1.2rem;
+            }
+
+            nav .nav-pill.nav-expanded {
+                width: var(--pill-expanded-w, auto);
+                padding-left: 1rem;
+                padding-right: 1.1rem;
+                gap: 0.42rem;
+            }
+
+            #page-dots-floating,
+            .mobile-side-arrows {
+                display: none !important;
+            }
+
+            .slide-panel {
+                padding-top: 0.85rem !important;
+                padding-bottom: 5.5rem !important;
+            }
+
+            .mobile-card-compact {
+                padding: 1.15rem !important;
+                border-radius: 22px !important;
+            }
+        }
+    </style>
 </head>
-<body>
+<body class="text-g-text antialiased selection:bg-g-terracottaLight selection:text-g-terracottaDark">
 
-  <!-- Fundo de Estrelas de 4 Pontas -->
-  <div class="four-point-stars" id="stars-layer"></div>
-
-  <!-- Cena 3D -->
-  <canvas id="space-canvas"></canvas>
-
-  <!-- Rótulos Flutuantes nos Astros -->
-  <div class="planet-tag" id="tag-sun">☀️ Sol</div>
-  <div class="planet-tag" id="tag-earth">🌍 Terra</div>
-
-  <!-- HUD Superior -->
-  <header class="top-hud">
-    <div class="brand-box">
-      <h1 class="brand-title" id="brand-title" title="Clique para repetir o efeito">Estrelas.mar</h1>
-      <div class="brand-subtitle">Toque em um astro para explorar via Wikipédia</div>
+    <!-- =========================================================
+         CENÁRIO ESPACIAL 3D EM TELA CHEIA (ESTRELAS + SOL + TERRA + LUA)
+         ========================================================= -->
+    <div id="space-stage" aria-label="Simulação espacial 3D interativa">
+        <canvas id="stars-sharp-canvas"></canvas>
+        <canvas id="stars-blurred-canvas"></canvas>
+        <canvas id="space-3d-canvas"></canvas>
     </div>
-    <div class="mode-pill" id="perf-badge">
-      <span class="mode-dot"></span>
-      <span class="mode-text" id="perf-text">Detectando hardware...</span>
-    </div>
-  </header>
 
-  <!-- Dock Inferior -->
-  <nav class="bottom-dock">
-    <button class="dock-btn" data-body="sun" id="btn-sun">
-      <span class="orb-icon orb-sun"></span>
-      Sol
-    </button>
-    <button class="dock-btn" data-body="earth" id="btn-earth">
-      <span class="orb-icon orb-earth"></span>
-      Terra
-    </button>
-  </nav>
+    <!-- Linha conectora entre o astro 3D e o Card da Wikipédia -->
+    <svg id="connector-svg" aria-hidden="true">
+        <defs>
+            <linearGradient id="connectorGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#E88D67" stop-opacity="0.9"/>
+                <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.45"/>
+            </linearGradient>
+        </defs>
+        <line id="connector-line" x1="0" y1="0" x2="0" y2="0" stroke="url(#connectorGrad)" stroke-width="1.6" stroke-dasharray="4 4"/>
+        <circle id="connector-dot" cx="0" cy="0" r="4" fill="#E88D67"/>
+    </svg>
 
-  <!-- Card Liquid Glass com Desfoque das Estrelas -->
-  <div class="card-backdrop" id="card-backdrop">
-    <article class="wiki-card" role="dialog" aria-modal="true" aria-labelledby="card-title">
-      <div class="card-header">
-        <div class="card-title-group">
-          <div class="astro-avatar-ring" id="avatar-ring">
-            <div class="astro-avatar-inner" id="avatar-box">✨</div>
-          </div>
-          <div class="card-title-text">
-            <h2 id="card-title">Astro</h2>
-            <span id="card-subtitle">Sistema Solar</span>
-          </div>
+    <!-- Card Flutuante da Wikipédia ao lado do Sol / Terra / Lua -->
+    <aside id="astro-wiki-card" class="liquid-glass rounded-[26px] border-2 border-white/20 p-5 sm:p-6 shadow-2xl" role="dialog" aria-live="polite" aria-labelledby="wiki-card-title">
+        <div class="flex items-start justify-between gap-3 mb-3">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span id="wiki-badge-type" class="px-3 py-1 rounded-full bg-g-terracottaLight border border-g-terracotta/35 text-g-terracottaDark text-[11px] font-semibold">
+                    Estrela • G2V
+                </span>
+                <span class="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-g-text text-[11px] font-medium inline-flex items-center gap-1">
+                    <svg class="w-3 h-3 text-g-sage" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
+                    Wikipédia
+                </span>
+            </div>
+            <button id="btn-close-wiki" type="button" aria-label="Fechar detalhes do astro" class="g-press w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-g-text shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
         </div>
-        <button class="close-btn" id="close-card" aria-label="Fechar">✕</button>
-      </div>
 
-      <div class="card-stats" id="card-stats"></div>
+        <div class="flex items-baseline justify-between gap-2 mb-2">
+            <h2 id="wiki-card-title" class="font-display text-2xl sm:text-[26px] font-bold text-g-text tracking-tight">Sol</h2>
+            <span id="wiki-card-subtitle" class="text-xs text-g-subtext font-medium">Centro do Sistema Solar</span>
+        </div>
 
-      <div class="card-body" id="card-body"></div>
+        <div class="wiki-scroll max-h-40 sm:max-h-48 overflow-y-auto pr-1 mb-4">
+            <p id="wiki-card-extract" class="text-xs sm:text-sm text-g-subtext leading-relaxed">
+                Carregando descrição da Wikipédia...
+            </p>
+        </div>
 
-      <div class="card-footer">
-        <span>Fonte: Wikipédia (PT)</span>
-        <a href="#" target="_blank" rel="noopener noreferrer" class="wiki-link" id="wiki-link">
-          Ler artigo completo ↗
-        </a>
-      </div>
-    </article>
-  </div>
+        <!-- Métricas Físicas -->
+        <div id="wiki-card-stats" class="grid grid-cols-2 gap-2 mb-4">
+            <div class="rounded-2xl bg-white/5 border border-white/10 px-3 py-2">
+                <span class="block text-[10px] uppercase tracking-wider text-g-subtext">Diâmetro</span>
+                <span id="stat-diameter" class="text-xs sm:text-sm font-semibold text-g-text">1.392.700 km</span>
+            </div>
+            <div class="rounded-2xl bg-white/5 border border-white/10 px-3 py-2">
+                <span class="block text-[10px] uppercase tracking-wider text-g-subtext">Temperatura</span>
+                <span id="stat-temp" class="text-xs sm:text-sm font-semibold text-g-terracottaDark">5.500 °C</span>
+            </div>
+        </div>
 
-  <!-- Import Map Three.js -->
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
-      }
-    }
-  </script>
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-white/10">
+            <span id="wiki-source-status" class="text-[11px] text-g-subtext">Fonte: pt.wikipedia.org</span>
+            <a id="wiki-card-link" href="https://pt.wikipedia.org/wiki/Sol" target="_blank" rel="noopener noreferrer"
+               class="g-press px-4 py-2 rounded-full bg-g-terracotta hover:bg-g-terracottaDark text-[#16191E] font-semibold text-xs inline-flex items-center gap-1.5">
+                <span>Ler na Wikipédia</span>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+            </a>
+        </div>
+    </aside>
 
-  <script type="module">
-    import * as THREE from 'three';
-    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    <!-- =========================================================
+         BARRA SUPERIOR EM PÍLULAS SEPARADAS DE VIDRO REALISTA
+         ========================================================= -->
+    <header id="glass-header" class="sticky top-0 z-40 pt-3.5 pb-2.5 px-3 sm:px-6 pointer-events-none">
+        <div class="max-w-6xl mx-auto flex flex-nowrap items-center justify-between gap-2.5">
+            <!-- Pílula Logo: Estrelas.mar -->
+            <button id="brand-pill" type="button" data-slide="0" class="nav-pill g-press pointer-events-auto liquid-glass h-12 px-4 rounded-full flex items-center gap-2.5 shrink-0">
+                <span class="w-7 h-7 shrink-0 rounded-full bg-g-terracotta text-[#16191E] flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/>
+                    </svg>
+                </span>
+                <span id="brand-pill-title" class="font-display font-bold text-base tracking-tight text-g-text whitespace-nowrap">Estrelas<span class="text-g-terracotta">.mar</span></span>
+            </button>
 
-    // ---------------------------------------------------------
-    // 1. DETECÇÃO MOBILE VS DESKTOP (OTIMIZAÇÃO AUTOMÁTICA)
-    // ---------------------------------------------------------
-    const isMobile = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent)
-      || window.innerWidth < 768;
+            <!-- Grupo Direita: Pílula de Navegação + Atalhos Rápidos Sol / Terra -->
+            <div class="flex items-center gap-2 pointer-events-none shrink-0">
+                <nav id="header-nav-group" class="header-nav-group pointer-events-auto liquid-glass h-12 px-1.5 rounded-full flex items-center gap-1" aria-label="Navegação principal">
+                    <button type="button" data-slide="0" data-icon="orbit" aria-label="Explorar 3D" class="nav-pill g-press liquid-glass-active nav-expanded h-10 rounded-full text-[11px] sm:text-xs font-medium text-g-text flex items-center justify-center">
+                        Explorar 3D
+                    </button>
+                    <button type="button" data-slide="1" data-icon="astros" aria-label="Astros" class="nav-pill g-press liquid-glass h-10 rounded-full text-[11px] sm:text-xs font-medium text-g-text flex items-center justify-center">
+                        Astros
+                    </button>
+                    <button type="button" data-slide="2" data-icon="curiosidades" aria-label="Curiosidades" class="nav-pill g-press liquid-glass h-10 rounded-full text-[11px] sm:text-xs font-medium text-g-text flex items-center justify-center">
+                        Curiosidades
+                    </button>
+                </nav>
 
-    const QUALITY = isMobile ? {
-      pixelRatio: Math.min(window.devicePixelRatio, 1.5),
-      sunSegments: 40,
-      earthSegments: 36,
-      starCount: 750,
-      fourPointCssCount: 16,
-      antialias: false,
-      sunNoiseOctaves: 3
-    } : {
-      pixelRatio: Math.min(window.devicePixelRatio, 2),
-      sunSegments: 96,
-      earthSegments: 80,
-      starCount: 3200,
-      fourPointCssCount: 34,
-      antialias: true,
-      sunNoiseOctaves: 6
-    };
+                <!-- Atalho Direto: Focar no Sol -->
+                <button type="button" data-focus-astro="sol" title="Focar no Sol"
+                    class="quick-astro-btn g-press pointer-events-auto liquid-glass h-12 px-3.5 rounded-full flex items-center gap-1.5 text-xs font-semibold text-g-terracottaDark hover:text-white">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+                    <span>Sol</span>
+                </button>
 
-    document.getElementById('perf-text').textContent = isMobile
-      ? 'Modo Mobile Otimizado'
-      : 'Modo Desktop Ultra 3D';
+                <!-- Atalho Direto: Focar na Terra -->
+                <button type="button" data-focus-astro="terra" title="Focar na Terra"
+                    class="quick-astro-btn g-press pointer-events-auto liquid-glass h-12 px-3.5 rounded-full flex items-center gap-1.5 text-xs font-semibold text-g-cosmic hover:text-white">
+                    <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+                    <span>Terra</span>
+                </button>
+            </div>
+        </div>
+    </header>
 
-    // ---------------------------------------------------------
-    // 2. EFEITO GLITCH DE 3 CICLOS NO TÍTULO
-    // ---------------------------------------------------------
-    const titleEl = document.getElementById('brand-title');
-    const rawTitle = titleEl.textContent.trim();
-    titleEl.innerHTML = rawTitle.split('').map((ch, idx) =>
-      `<span style="--i:${idx}">${ch}</span>`
-    ).join('');
+    <!-- =========================================================
+         VIEWPORT HORIZONTAL DESLIZANTE (3 SEÇÕES)
+         ========================================================= -->
+    <main id="slides-viewport" class="slides-viewport">
+        <div id="slides-track" class="slides-track">
 
-    function triggerTitleGlitch() {
-      titleEl.classList.remove('glitch-active');
-      void titleEl.offsetWidth;
-      titleEl.classList.add('glitch-active');
-    }
-    triggerTitleGlitch();
-    titleEl.addEventListener('click', triggerTitleGlitch);
+            <!-- SLIDE 0: Explorar Espaço 3D (Palco Livre + Dica Flutuante) -->
+            <section data-panel="0" class="slide-panel min-h-[calc(100dvh-5rem)] flex flex-col justify-between pt-2 pb-16 sm:pb-20">
+                <div class="max-w-6xl w-full mx-auto px-4 sm:px-6 flex justify-start">
+                    <div id="explore-hint-pill" class="pointer-events-auto liquid-glass rounded-full px-4 py-2 inline-flex items-center gap-2 text-xs text-g-subtext g-enter">
+                        <span class="w-2 h-2 rounded-full bg-g-terracotta animate-pulse"></span>
+                        <span>Clique no <strong class="text-g-text font-semibold">Sol</strong>, na <strong class="text-g-text font-semibold">Terra</strong> ou na <strong class="text-g-text font-semibold">Lua</strong> para abrir a Wikipédia</span>
+                    </div>
+                </div>
 
-    // ---------------------------------------------------------
-    // 3. ESTRELAS DE 4 PONTAS NO FUNDO (CSS + SVG)
-    // ---------------------------------------------------------
-    const starsLayer = document.getElementById('stars-layer');
-    const starColors = ['#ffffff', '#fde68a', '#bae6fd', '#e9d5ff', '#fbcfe8'];
+                <!-- Controles rápidos no canto inferior esquerdo no Desktop -->
+                <div class="max-w-6xl w-full mx-auto px-4 sm:px-6 hidden sm:flex items-center justify-between">
+                    <div class="pointer-events-auto liquid-glass rounded-full p-1.5 inline-flex items-center gap-1">
+                        <button type="button" data-focus-astro="sol" class="g-press px-3.5 py-1.5 rounded-full text-xs font-medium text-g-text hover:bg-white/10 inline-flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-amber-400"></span> Sol
+                        </button>
+                        <button type="button" data-focus-astro="terra" class="g-press px-3.5 py-1.5 rounded-full text-xs font-medium text-g-text hover:bg-white/10 inline-flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-sky-400"></span> Terra
+                        </button>
+                        <button type="button" data-focus-astro="lua" class="g-press px-3.5 py-1.5 rounded-full text-xs font-medium text-g-text hover:bg-white/10 inline-flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-slate-300"></span> Lua
+                        </button>
+                        <button type="button" id="btn-reset-view" class="g-press px-3.5 py-1.5 rounded-full text-xs font-medium text-g-subtext hover:text-g-text hover:bg-white/10">
+                            Visão Geral
+                        </button>
+                    </div>
+                </div>
+            </section>
 
-    for (let i = 0; i < QUALITY.fourPointCssCount; i++) {
-      const el = document.createElement('div');
-      el.className = 'star-4p';
-      const size = (isMobile ? 9 : 11) + Math.random() * (isMobile ? 10 : 16);
-      const color = starColors[i % starColors.length];
-      el.style.left = `${Math.random() * 100}%`;
-      el.style.top = `${Math.random() * 100}%`;
-      el.style.setProperty('--size', `${size}px`);
-      el.style.setProperty('--dur', `${2.8 + Math.random() * 4.2}s`);
-      el.style.setProperty('--delay', `${Math.random() * 4}s`);
-      el.style.setProperty('--glow', color);
-      el.innerHTML = `
-        <svg viewBox="0 0 24 24" fill="none">
-          <path d="M12 0C12.7 7.8 16.2 11.3 24 12C16.2 12.7 12.7 16.2 12 24C11.3 16.2 7.8 12.7 0 12C7.8 11.3 11.3 7.8 12 0Z" fill="${color}"/>
-        </svg>
-      `;
-      starsLayer.appendChild(el);
-    }
+            <!-- SLIDE 1: Catálogo de Astros -->
+            <section data-panel="1" class="slide-panel inactive-panel py-6 sm:py-10 pointer-events-auto">
+                <div class="max-w-6xl mx-auto px-4 sm:px-6">
+                    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+                        <div class="liquid-glass rounded-[24px] px-5 py-4 inline-block">
+                            <h2 class="font-display text-2xl sm:text-3xl font-bold text-g-text tracking-tight">Astros em Órbita</h2>
+                            <p class="text-sm text-g-subtext mt-1">Selecione qualquer corpo celeste para aproximar a câmera 3D e ler a ficha da Wikipédia.</p>
+                        </div>
+                        <span class="px-3.5 py-1.5 rounded-full liquid-glass text-xs font-semibold text-g-terracottaDark self-start sm:self-auto">
+                            3 corpos celestes em 3D
+                        </span>
+                    </div>
 
-    // ---------------------------------------------------------
-    // 4. CENA THREE.JS (SOL 3D + TERRA 3D + CAMPO ESTELAR)
-    // ---------------------------------------------------------
-    const canvas = document.getElementById('space-canvas');
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: QUALITY.antialias,
-      alpha: true,
-      powerPreference: isMobile ? 'low-power' : 'high-performance'
-    });
-    renderer.setPixelRatio(QUALITY.pixelRatio);
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+                    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                        <!-- CARD SOL -->
+                        <article class="mobile-card-compact g-enter g-press liquid-glass rounded-[24px] p-5 border-2 border-white/15 hover:border-g-terracotta/50 flex flex-col justify-between">
+                            <div>
+                                <div class="rounded-[18px] overflow-hidden border border-white/15 bg-gradient-to-br from-amber-500/25 via-orange-600/20 to-[#0B0E14] h-40 mb-4 flex items-center justify-center relative">
+                                    <div class="w-24 h-24 rounded-full bg-gradient-to-tr from-orange-600 via-amber-400 to-yellow-200 shadow-[0_0_45px_rgba(251,191,36,0.75)]"></div>
+                                    <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/40 text-[11px] font-semibold text-amber-200">Estrela G2V</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <h3 class="font-display text-xl font-bold text-g-text">Sol</h3>
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-g-terracottaLight border border-g-terracotta/30 text-g-terracottaDark shrink-0">99,86% da massa</span>
+                                </div>
+                                <p class="text-sm text-g-subtext leading-relaxed mb-5">
+                                    A estrela central do Sistema Solar. Uma esfera quase perfeita de plasma quente que sustenta a vida na Terra através da fusão nuclear.
+                                </p>
+                            </div>
+                            <button type="button" data-focus-astro="sol"
+                               class="g-press w-full py-3 px-4 rounded-full bg-g-terracotta hover:bg-g-terracottaDark text-[#16191E] font-semibold text-xs sm:text-sm flex items-center justify-center gap-2">
+                                <span>Inspecionar Sol em 3D</span>
+                            </button>
+                        </article>
 
-    const scene = new THREE.Scene();
+                        <!-- CARD TERRA -->
+                        <article style="animation-delay: 60ms" class="mobile-card-compact g-enter g-press liquid-glass rounded-[24px] p-5 border-2 border-white/15 hover:border-sky-400/50 flex flex-col justify-between">
+                            <div>
+                                <div class="rounded-[18px] overflow-hidden border border-white/15 bg-gradient-to-br from-sky-500/25 via-blue-900/25 to-[#0B0E14] h-40 mb-4 flex items-center justify-center relative">
+                                    <div class="w-24 h-24 rounded-full bg-gradient-to-tr from-blue-800 via-sky-500 to-emerald-300 shadow-[0_0_38px_rgba(56,189,248,0.6)]"></div>
+                                    <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/40 text-[11px] font-semibold text-sky-200">Planeta Telúrico</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <h3 class="font-display text-xl font-bold text-g-text">Terra</h3>
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-g-cosmicLight border border-g-cosmic/30 text-g-cosmic shrink-0">3º Planeta</span>
+                                </div>
+                                <p class="text-sm text-g-subtext leading-relaxed mb-5">
+                                    O terceiro planeta a partir do Sol e o único corpo celeste conhecido por abrigar vida, com 71% da superfície coberta por água líquida.
+                                </p>
+                            </div>
+                            <button type="button" data-focus-astro="terra"
+                               class="g-press w-full py-3 px-4 rounded-full bg-g-cosmic hover:bg-sky-300 text-[#0B0E14] font-semibold text-xs sm:text-sm flex items-center justify-center gap-2">
+                                <span>Inspecionar Terra em 3D</span>
+                            </button>
+                        </article>
 
-    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.set(0, 2.4, isMobile ? 14.5 : 11.5);
+                        <!-- CARD LUA -->
+                        <article style="animation-delay: 120ms" class="mobile-card-compact g-enter g-press liquid-glass rounded-[24px] p-5 border-2 border-white/15 hover:border-white/40 flex flex-col justify-between">
+                            <div>
+                                <div class="rounded-[18px] overflow-hidden border border-white/15 bg-gradient-to-br from-slate-400/20 via-slate-800/30 to-[#0B0E14] h-40 mb-4 flex items-center justify-center relative">
+                                    <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-slate-600 via-slate-300 to-white shadow-[0_0_30px_rgba(226,232,240,0.45)]"></div>
+                                    <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/40 text-[11px] font-semibold text-slate-200">Satélite Natural</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <h3 class="font-display text-xl font-bold text-g-text">Lua</h3>
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-g-sageLight border border-g-sage/30 text-g-sage shrink-0">384.400 km</span>
+                                </div>
+                                <p class="text-sm text-g-subtext leading-relaxed mb-5">
+                                    O único satélite natural da Terra e o quinto maior do Sistema Solar. Responsável pelas marés oceânicas e pela estabilização do eixo terrestre.
+                                </p>
+                            </div>
+                            <button type="button" data-focus-astro="lua"
+                               class="g-press w-full py-3 px-4 rounded-full bg-g-sage hover:bg-emerald-300 text-[#0B0E14] font-semibold text-xs sm:text-sm flex items-center justify-center gap-2">
+                                <span>Inspecionar Lua em 3D</span>
+                            </button>
+                        </article>
+                    </div>
+                </div>
+            </section>
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.06;
-    controls.enablePan = false;
-    controls.minDistance = 5.2;
-    controls.maxDistance = 24;
+            <!-- SLIDE 2: Curiosidades Cósmicas -->
+            <section data-panel="2" class="slide-panel inactive-panel py-6 sm:py-10 pointer-events-auto">
+                <div class="max-w-6xl mx-auto px-4 sm:px-6">
+                    <div class="mb-6">
+                        <div class="liquid-glass rounded-[24px] px-5 py-4 inline-block">
+                            <h2 class="font-display text-2xl sm:text-3xl font-bold text-g-text tracking-tight">Curiosidades do Cosmos</h2>
+                            <p class="text-sm text-g-subtext mt-1">Fatos astronômicos baseados em registros enciclopédicos sobre o Sol e a Terra.</p>
+                        </div>
+                    </div>
 
-    // Luzes
-    const sunLight = new THREE.PointLight(0xfff1d6, 4.2, 120, 0.4);
-    sunLight.position.set(-2.3, 0, 0);
-    scene.add(sunLight);
+                    <div class="grid md:grid-cols-2 gap-4 sm:gap-5">
+                        <article class="mobile-card-compact g-press liquid-glass p-6 rounded-[24px] border-2 border-white/15 space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="font-display font-bold text-lg text-g-text">A luz do Sol leva 8 minutos</h3>
+                                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-g-terracottaLight border border-g-terracotta/30 text-g-terracottaDark">149,6 milhões km</span>
+                            </div>
+                            <span class="block text-xs font-medium text-g-terracotta">1 Unidade Astronômica (UA)</span>
+                            <p class="text-sm text-g-subtext leading-relaxed">
+                                A luz solar viaja a cerca de 299.792 km/s no vácuo e leva aproximadamente 8 minutos e 20 segundos para percorrer a distância entre a fotosfera do Sol e a atmosfera terrestre.
+                            </p>
+                        </article>
 
-    const ambientLight = new THREE.AmbientLight(0x334155, 0.65);
-    scene.add(ambientLight);
+                        <article class="mobile-card-compact g-press liquid-glass p-6 rounded-[24px] border-2 border-white/15 space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="font-display font-bold text-lg text-g-text">1,3 milhão de Terras no Sol</h3>
+                                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-g-cosmicLight border border-g-cosmic/30 text-g-cosmic">Escala Estelar</span>
+                            </div>
+                            <span class="block text-xs font-medium text-g-cosmic">Comparação Volumétrica</span>
+                            <p class="text-sm text-g-subtext leading-relaxed">
+                                O diâmetro do Sol é cerca de 109 vezes maior que o da Terra. Em volume, caberiam aproximadamente 1,3 milhão de planetas Terra dentro da esfera solar.
+                            </p>
+                        </article>
 
-    // Campo de estrelas 3D
-    const starGeo = new THREE.BufferGeometry();
-    const starPos = new Float32Array(QUALITY.starCount * 3);
-    const starCol = new Float32Array(QUALITY.starCount * 3);
-    const palette = [
-      new THREE.Color('#ffffff'),
-      new THREE.Color('#ffd6a5'),
-      new THREE.Color('#bde0fe'),
-      new THREE.Color('#e0aaff')
-    ];
+                        <article class="mobile-card-compact g-press liquid-glass p-6 rounded-[24px] border-2 border-white/15 space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="font-display font-bold text-lg text-g-text">Escudo Magnético Terrestre</h3>
+                                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-g-sageLight border border-g-sage/30 text-g-sage">Magnetosfera</span>
+                            </div>
+                            <span class="block text-xs font-medium text-g-sage">Proteção Solar</span>
+                            <p class="text-sm text-g-subtext leading-relaxed">
+                                O núcleo externo líquido de ferro e níquel da Terra gera um campo magnético que desvia o vento solar, protegendo a atmosfera e criando as auroras polares.
+                            </p>
+                        </article>
 
-    for (let i = 0; i < QUALITY.starCount; i++) {
-      const r = 35 + Math.random() * 140;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      starPos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-      starPos[i * 3 + 2] = r * Math.cos(phi);
+                        <article class="mobile-card-compact g-press liquid-glass p-6 rounded-[24px] border-2 border-white/15 space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="font-display font-bold text-lg text-g-text">Núcleo a 15 milhões de °C</h3>
+                                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 border border-amber-400/30 text-amber-200">Fusão Nuclear</span>
+                            </div>
+                            <span class="block text-xs font-medium text-amber-300">Ciclo Próton-Próton</span>
+                            <p class="text-sm text-g-subtext leading-relaxed">
+                                A cada segundo, o núcleo do Sol funde cerca de 600 milhões de toneladas de hidrogênio em hélio, liberando energia equivalente a bilhões de megatons.
+                            </p>
+                        </article>
+                    </div>
+                </div>
+            </section>
 
-      const c = palette[Math.floor(Math.random() * palette.length)];
-      starCol[i * 3] = c.r;
-      starCol[i * 3 + 1] = c.g;
-      starCol[i * 3 + 2] = c.b;
-    }
+        </div>
+    </main>
 
-    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
+    <!-- Setas Laterais em Liquid Glass (Desktop) -->
+    <div class="mobile-side-arrows fixed left-2.5 sm:left-5 top-1/2 -translate-y-1/2 z-40 pointer-events-none">
+        <button id="btn-prev-slide" type="button" aria-label="Página anterior" title="Página anterior (←)"
+            class="page-arrow-btn pointer-events-auto g-press liquid-glass is-disabled w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-g-text">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+            </svg>
+        </button>
+    </div>
 
-    const starMat = new THREE.PointsMaterial({
-      size: isMobile ? 0.32 : 0.26,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.9
-    });
-    const starField = new THREE.Points(starGeo, starMat);
-    scene.add(starField);
+    <div class="mobile-side-arrows fixed right-2.5 sm:right-5 top-1/2 -translate-y-1/2 z-40 pointer-events-none">
+        <button id="btn-next-slide" type="button" aria-label="Próxima página" title="Próxima página (→)"
+            class="page-arrow-btn pointer-events-auto g-press liquid-glass w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-g-text">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+            </svg>
+        </button>
+    </div>
 
-    // ---------------------------------------------------------
-    // 5. SOL 3D COM SHADER DE PLASMA PROCEDURAL + COROA SOLAR
-    // ---------------------------------------------------------
-    const sunGroup = new THREE.Group();
-    sunGroup.position.set(-2.3, 0, 0);
-    scene.add(sunGroup);
+    <!-- Indicador Flutuante de Páginas em Liquid Glass (Desktop) -->
+    <div id="page-dots-floating" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+        <div id="page-dots-bar" class="pointer-events-auto liquid-glass px-3.5 py-2 rounded-full flex items-center gap-2">
+            <button type="button" data-slide="0" aria-label="Ir para Explorar 3D" class="page-dot is-active"></button>
+            <button type="button" data-slide="1" aria-label="Ir para Astros" class="page-dot"></button>
+            <button type="button" data-slide="2" aria-label="Ir para Curiosidades" class="page-dot"></button>
+        </div>
+    </div>
 
-    const sunUniforms = {
-      uTime: { value: 0 }
-    };
+    <script>
+        const isTelaCelular = () => window.innerWidth < 768;
 
-    const sunShaderMat = new THREE.ShaderMaterial({
-      uniforms: sunUniforms,
-      vertexShader: `
-        varying vec3 vNormal;
-        varying vec3 vPosition;
-        varying vec3 vWorldPos;
-        void main() {
-          vNormal = normalize(normalMatrix * normal);
-          vPosition = position;
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
+        // =========================================================
+        // 1. DADOS ASTRONÔMICOS + INTEGRAÇÃO COM A WIKIPÉDIA
+        // =========================================================
+        const ASTROS_DATA = {
+            sol: {
+                wikiTitle: 'Sol',
+                nome: 'Sol',
+                subtitulo: 'Estrela Central • Sistema Solar',
+                badge: 'Estrela • Anã Amarela G2V',
+                badgeClass: 'bg-g-terracottaLight border-g-terracotta/35 text-g-terracottaDark',
+                diametro: '1.392.700 km',
+                temperatura: '5.500 °C (superfície)',
+                corConector: '#FBBF24',
+                wikiUrl: 'https://pt.wikipedia.org/wiki/Sol',
+                fallbackExtract: 'O Sol é a estrela central do Sistema Solar. Todos os outros corpos do Sistema Solar, como planetas, planetas anões, asteroides, cometas e poeira, bem como todos os satélites associados a estes corpos, giram ao seu redor. Responsável por 99,86% da massa do Sistema Solar, possui uma massa 332.900 vezes maior que a da Terra e um volume 1.300.000 vezes maior que o do nosso planeta.'
+            },
+            terra: {
+                wikiTitle: 'Terra',
+                nome: 'Terra',
+                subtitulo: 'Planeta Telúrico • 1 UA do Sol',
+                badge: 'Planeta • Sistema Solar',
+                badgeClass: 'bg-g-cosmicLight border-g-cosmic/35 text-g-cosmic',
+                diametro: '12.742 km',
+                temperatura: '15 °C (média global)',
+                corConector: '#38BDF8',
+                wikiUrl: 'https://pt.wikipedia.org/wiki/Terra',
+                fallbackExtract: 'A Terra é o terceiro planeta mais próximo do Sol, o mais denso e o quinto maior dos oito planetas do Sistema Solar. É também o maior dos quatro planetas telúricos. É por vezes designada como Mundo ou Planeta Azul. Lar de milhões de espécies de seres vivos, incluindo os humanos, a Terra é o único corpo celeste onde é conhecida a existência de vida.'
+            },
+            lua: {
+                wikiTitle: 'Lua',
+                nome: 'Lua',
+                subtitulo: 'Satélite Natural da Terra',
+                badge: 'Satélite Natural',
+                badgeClass: 'bg-g-sageLight border-g-sage/35 text-g-sage',
+                diametro: '3.474,8 km',
+                temperatura: '-23 °C (média)',
+                corConector: '#CBD5E1',
+                wikiUrl: 'https://pt.wikipedia.org/wiki/Lua',
+                fallbackExtract: 'A Lua é o único satélite natural da Terra e o quinto maior do Sistema Solar. É o maior satélite natural de um planeta no sistema solar em relação ao tamanho do seu corpo primário, tendo 27% do diâmetro e 60% da densidade da Terra, o que representa 1/81 da sua massa. Encontra-se em rotação sincronizada com a Terra, mostrando sempre a mesma face visível.'
+            }
+        };
+
+        const wikiCache = {};
+
+        async function carregarResumoWikipedia(chaveAstro) {
+            const dados = ASTROS_DATA[chaveAstro];
+            if (!dados) return;
+
+            const extractEl = document.getElementById('wiki-card-extract');
+            const statusEl = document.getElementById('wiki-source-status');
+            extractEl.textContent = dados.fallbackExtract;
+            statusEl.textContent = 'Fonte: Wikipédia (pt.wikipedia.org)';
+
+            if (wikiCache[chaveAstro]) {
+                extractEl.textContent = wikiCache[chaveAstro];
+                return;
+            }
+
+            try {
+                const resp = await fetch(`https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(dados.wikiTitle)}`, {
+                    headers: { 'Accept': 'application/json' }
+                });
+                if (resp.ok) {
+                    const json = await resp.json();
+                    if (json && json.extract) {
+                        wikiCache[chaveAstro] = json.extract;
+                        if (astroSelecionado === chaveAstro) {
+                            extractEl.textContent = json.extract;
+                            statusEl.textContent = 'Fonte: Wikipédia • Sincronizado';
+                        }
+                    }
+                }
+            } catch (_) {
+                // Mantém o resumo enciclopédico embutido perfeitamente se offline
+            }
         }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        varying vec3 vNormal;
-        varying vec3 vPosition;
-        varying vec3 vWorldPos;
 
-        float hash(vec3 p) {
-          p = fract(p * 0.3183099 + 0.1);
-          p *= 17.0;
-          return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+        // =========================================================
+        // 2. CAMPO DE ESTRELAS 2D + CAMADA PRÉ-DESFOCADA (PC E CELULAR)
+        // =========================================================
+        const sharpCanvas = document.getElementById('stars-sharp-canvas');
+        const blurredCanvas = document.getElementById('stars-blurred-canvas');
+        const sharpCtx = sharpCanvas.getContext('2d');
+        const blurredCtx = blurredCanvas.getContext('2d');
+
+        let estrelas = [];
+
+        function gerarCampoEstrelas() {
+            const mobile = isTelaCelular();
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const dpr = mobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+
+            sharpCanvas.width = Math.floor(w * dpr);
+            sharpCanvas.height = Math.floor(h * dpr);
+            sharpCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Camada pré-desfocada em resolução reduzida para transição ultraleve no celular e PC
+            const blurScale = mobile ? 0.3 : 0.4;
+            blurredCanvas.width = Math.max(160, Math.floor(w * blurScale));
+            blurredCanvas.height = Math.max(160, Math.floor(h * blurScale));
+            blurredCtx.setTransform(blurScale, 0, 0, blurScale, 0, 0);
+
+            const qtd = mobile ? 260 : 950;
+            const coresEstrelas = ['#FFFFFF', '#FFE9C4', '#D4E4FF', '#FFD2A1', '#BFD7FF'];
+
+            estrelas = Array.from({ length: qtd }, () => ({
+                x: Math.random() * w,
+                y: Math.random() * h,
+                r: Math.random() * (mobile ? 1.45 : 1.8) + 0.35,
+                alpha: Math.random() * 0.75 + 0.25,
+                cor: coresEstrelas[Math.floor(Math.random() * coresEstrelas.length)],
+                twinkleSpeed: Math.random() * 0.015 + 0.004,
+                phase: Math.random() * Math.PI * 2
+            }));
+
+            // Desenha camada pré-desfocada uma única vez
+            blurredCtx.clearRect(0, 0, w, h);
+            const neb = blurredCtx.createRadialGradient(w * 0.28, h * 0.48, 20, w * 0.45, h * 0.5, Math.max(w, h) * 0.7);
+            neb.addColorStop(0, 'rgba(232, 141, 103, 0.14)');
+            neb.addColorStop(0.5, 'rgba(122, 162, 247, 0.07)');
+            neb.addColorStop(1, 'rgba(11, 14, 20, 0)');
+            blurredCtx.fillStyle = neb;
+            blurredCtx.fillRect(0, 0, w, h);
+
+            estrelas.forEach(s => {
+                blurredCtx.beginPath();
+                blurredCtx.arc(s.x, s.y, s.r * 3.4, 0, Math.PI * 2);
+                blurredCtx.fillStyle = s.cor;
+                blurredCtx.globalAlpha = s.alpha * 0.28;
+                blurredCtx.fill();
+            });
+            blurredCtx.globalAlpha = 1;
         }
 
-        float noise(vec3 x) {
-          vec3 i = floor(x);
-          vec3 f = fract(x);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(
-            mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
-                mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
-            mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
-                mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y),
-            f.z
-          );
+        function desenharEstrelasNitidas(tempo) {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            sharpCtx.clearRect(0, 0, w, h);
+
+            const mobile = isTelaCelular();
+            for (let i = 0; i < estrelas.length; i++) {
+                const s = estrelas[i];
+                const brilho = mobile
+                    ? s.alpha
+                    : s.alpha * (0.78 + 0.22 * Math.sin(tempo * s.twinkleSpeed + s.phase));
+
+                sharpCtx.beginPath();
+                sharpCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                sharpCtx.fillStyle = s.cor;
+                sharpCtx.globalAlpha = brilho;
+                sharpCtx.fill();
+            }
+            sharpCtx.globalAlpha = 1;
         }
 
-        float fbm(vec3 p) {
-          float v = 0.0;
-          float a = 0.5;
-          for (int i = 0; i < ${QUALITY.sunNoiseOctaves}; i++) {
-            v += a * noise(p);
-            p = p * 2.04 + vec3(0.15, -0.12, 0.18);
-            a *= 0.5;
-          }
-          return v;
+        gerarCampoEstrelas();
+        desenharEstrelasNitidas(0);
+
+        // =========================================================
+        // 3. MOTOR 3D THREE.JS (SOL + TERRA + LUA + TEXTURAS PROCEDURAIS)
+        // =========================================================
+        const canvas3D = document.getElementById('space-3d-canvas');
+        const spaceStage = document.getElementById('space-stage');
+        const wikiCard = document.getElementById('astro-wiki-card');
+        const connectorSvg = document.getElementById('connector-svg');
+        const connectorLine = document.getElementById('connector-line');
+        const connectorDot = document.getElementById('connector-dot');
+
+        const mobileMode = isTelaCelular();
+        const renderer = new THREE.WebGLRenderer({
+            canvas: canvas3D,
+            alpha: true,
+            antialias: !mobileMode,
+            powerPreference: mobileMode ? 'low-power' : 'high-performance'
+        });
+        renderer.setPixelRatio(mobileMode ? Math.min(window.devicePixelRatio || 1, 1.25) : Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 150);
+
+        // Posição inicial responsiva da câmera
+        function getCameraDefaultPos() {
+            return isTelaCelular()
+                ? new THREE.Vector3(0, 1.1, 16.5)
+                : new THREE.Vector3(0, 0.65, 12.2);
         }
 
-        void main() {
-          vec3 dir = normalize(vPosition);
-          float n1 = fbm(dir * 3.8 + vec3(uTime * 0.18, -uTime * 0.12, uTime * 0.1));
-          float n2 = fbm(dir * 8.5 - vec3(uTime * 0.25));
-          float plasma = clamp(n1 * 0.72 + n2 * 0.42, 0.0, 1.0);
+        const camCurrentPos = getCameraDefaultPos();
+        const camTargetPos = getCameraDefaultPos();
+        const lookCurrent = new THREE.Vector3(0, 0, 0);
+        const lookTarget = new THREE.Vector3(0, 0, 0);
+        camera.position.copy(camCurrentPos);
 
-          vec3 darkSpot = vec3(0.65, 0.11, 0.01);
-          vec3 midOrange = vec3(1.0, 0.44, 0.04);
-          vec3 hotYellow = vec3(1.0, 0.92, 0.55);
+        // Iluminação
+        const ambientLight = new THREE.AmbientLight(0x334155, mobileMode ? 0.62 : 0.45);
+        scene.add(ambientLight);
 
-          vec3 col = mix(darkSpot, midOrange, smoothstep(0.22, 0.58, plasma));
-          col = mix(col, hotYellow, smoothstep(0.58, 0.92, plasma));
+        const sunLight = new THREE.PointLight(0xFFF3D6, mobileMode ? 2.4 : 2.8, 60, 1.2);
+        scene.add(sunLight);
 
-          // Fresnel / Escurecimento de bordo
-          vec3 viewDir = normalize(cameraPosition - vWorldPos);
-          float fresnel = 1.0 - max(dot(normalize(vNormal), vec3(0.0, 0.0, 1.0)), 0.0);
-          col += vec3(1.0, 0.55, 0.12) * pow(fresnel, 2.4) * 0.65;
+        // Gerador de texturas procedurais (zero dependências externas)
+        function criarTexturaSol(size) {
+            const c = document.createElement('canvas');
+            c.width = size;
+            c.height = size / 2;
+            const ctx = c.getContext('2d');
 
-          gl_FragColor = vec4(col, 1.0);
+            const grad = ctx.createLinearGradient(0, 0, 0, c.height);
+            grad.addColorStop(0, '#FF9E2C');
+            grad.addColorStop(0.5, '#FFB833');
+            grad.addColorStop(1, '#FF8C1A');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, c.width, c.height);
+
+            // Granulação solar
+            const celulas = mobileMode ? 700 : 2400;
+            for (let i = 0; i < celulas; i++) {
+                const x = Math.random() * c.width;
+                const y = Math.random() * c.height;
+                const r = Math.random() * (size / 65) + 1.5;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fillStyle = Math.random() > 0.45 ? 'rgba(255, 244, 180, 0.24)' : 'rgba(217, 78, 20, 0.22)';
+                ctx.fill();
+            }
+
+            // Manchas solares escuras
+            const manchas = mobileMode ? 8 : 18;
+            for (let i = 0; i < manchas; i++) {
+                const x = Math.random() * c.width;
+                const y = c.height * (0.25 + Math.random() * 0.5);
+                const r = Math.random() * (size / 42) + 3;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(120, 32, 8, 0.42)';
+                ctx.fill();
+            }
+
+            return new THREE.CanvasTexture(c);
         }
-      `
-    });
 
-    const sunMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(2.15, QUALITY.sunSegments, QUALITY.sunSegments),
-      sunShaderMat
-    );
-    sunMesh.name = 'sun';
-    sunGroup.add(sunMesh);
+        function criarTexturaTerra(size) {
+            const c = document.createElement('canvas');
+            c.width = size;
+            c.height = size / 2;
+            const ctx = c.getContext('2d');
 
-    // Aura / Coroa Solar (Sprite radial suave)
-    function createGlowTexture(innerColor, midColor) {
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 256;
-      const ctx = c.getContext('2d');
-      const g = ctx.createRadialGradient(128, 128, 16, 128, 128, 128);
-      g.addColorStop(0, innerColor);
-      g.addColorStop(0.35, midColor);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 256, 256);
-      return new THREE.CanvasTexture(c);
-    }
+            // Oceano profundo
+            const ocean = ctx.createLinearGradient(0, 0, 0, c.height);
+            ocean.addColorStop(0, '#1D4ED8');
+            ocean.addColorStop(0.5, '#0284C7');
+            ocean.addColorStop(1, '#1E3A8A');
+            ctx.fillStyle = ocean;
+            ctx.fillRect(0, 0, c.width, c.height);
 
-    const sunGlow = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: createGlowTexture('rgba(255, 220, 140, 0.95)', 'rgba(255, 115, 25, 0.35)'),
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        depthWrite: false
-      })
-    );
-    sunGlow.scale.set(7.6, 7.6, 1);
-    sunGroup.add(sunGlow);
+            // Continentes estilizados (Américas, África/Europa, Ásia, Oceania)
+            const continentes = [
+                // América do Norte
+                { x: 0.22, y: 0.30, rx: 0.08, ry: 0.11, rot: -0.3, cor: '#2E8B57' },
+                // América do Sul
+                { x: 0.29, y: 0.64, rx: 0.055, ry: 0.14, rot: 0.25, cor: '#228B22' },
+                // Europa
+                { x: 0.52, y: 0.28, rx: 0.06, ry: 0.07, rot: 0.1, cor: '#3B8E54' },
+                // África
+                { x: 0.53, y: 0.54, rx: 0.068, ry: 0.15, rot: -0.08, cor: '#558B2F' },
+                // Ásia
+                { x: 0.70, y: 0.34, rx: 0.13, ry: 0.12, rot: 0.12, cor: '#2E7D32' },
+                // Austrália
+                { x: 0.80, y: 0.68, rx: 0.048, ry: 0.045, rot: 0.2, cor: '#9E7B4F' }
+            ];
 
-    // ---------------------------------------------------------
-    // 6. TERRA 3D COM CONTINENTES, OCEANOS, NUVENS E ATMOSFERA
-    // ---------------------------------------------------------
-    const earthGroup = new THREE.Group();
-    earthGroup.position.set(2.9, 0.15, 0.6);
-    earthGroup.rotation.z = THREE.MathUtils.degToRad(23.4);
-    scene.add(earthGroup);
+            continentes.forEach(cont => {
+                ctx.save();
+                ctx.translate(cont.x * c.width, cont.y * c.height);
+                ctx.rotate(cont.rot);
 
-    // Textura procedural detalhada da Terra (oceanos + continentes + relevo)
-    function buildEarthTextures() {
-      const w = isMobile ? 512 : 1024;
-      const h = isMobile ? 256 : 512;
+                // Plataforma costeira azul-turquesa
+                ctx.beginPath();
+                ctx.ellipse(0, 0, cont.rx * c.width * 1.14, cont.ry * c.height * 1.14, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+                ctx.fill();
 
-      const colorCanvas = document.createElement('canvas');
-      colorCanvas.width = w;
-      colorCanvas.height = h;
-      const ctx = colorCanvas.getContext('2d');
+                // Massa continental
+                ctx.beginPath();
+                ctx.ellipse(0, 0, cont.rx * c.width, cont.ry * c.height, 0, 0, Math.PI * 2);
+                ctx.fillStyle = cont.cor;
+                ctx.fill();
 
-      const cloudCanvas = document.createElement('canvas');
-      cloudCanvas.width = w;
-      cloudCanvas.height = h;
-      const cCtx = cloudCanvas.getContext('2d');
+                // Relevo / variação interna
+                ctx.beginPath();
+                ctx.ellipse(cont.rx * c.width * 0.15, -cont.ry * c.height * 0.1, cont.rx * c.width * 0.55, cont.ry * c.height * 0.5, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(163, 177, 138, 0.45)';
+                ctx.fill();
 
-      const img = ctx.createImageData(w, h);
-      const cImg = cCtx.createImageData(w, h);
+                ctx.restore();
+            });
 
-      // Função pseudo-ruído harmônico esférico rápido
-      function pseudoNoise(x, y, z) {
-        let v = 0;
-        v += Math.sin(x * 2.1 + Math.cos(y * 1.9)) * 0.45;
-        v += Math.cos(y * 3.4 - Math.sin(z * 2.7)) * 0.30;
-        v += Math.sin((x + z) * 5.8 + y * 4.2) * 0.16;
-        v += Math.cos((x - y) * 11.5 + z * 9.3) * 0.09;
-        return v;
-      }
-
-      for (let py = 0; py < h; py++) {
-        const v = py / h;
-        const phi = v * Math.PI;
-        const lat = Math.abs(v - 0.5) * 2; // 0 equador, 1 polos
-
-        for (let px = 0; px < w; px++) {
-          const u = px / w;
-          const theta = u * Math.PI * 2;
-
-          const sx = Math.sin(phi) * Math.cos(theta);
-          const sy = Math.cos(phi);
-          const sz = Math.sin(phi) * Math.sin(theta);
-
-          const elev = pseudoNoise(sx, sy, sz);
-          const idx = (py * w + px) * 4;
-
-          if (lat > 0.86 + elev * 0.08) {
             // Calotas polares
-            img.data[idx] = 242;
-            img.data[idx + 1] = 248;
-            img.data[idx + 2] = 255;
-          } else if (elev > 0.06) {
-            // Continentes (verde floresta -> ocre montanha)
-            const t = Math.min((elev - 0.06) / 0.55, 1);
-            img.data[idx] = Math.floor(34 + t * 115);
-            img.data[idx + 1] = Math.floor(139 - t * 25);
-            img.data[idx + 2] = Math.floor(68 + t * 22);
-          } else {
-            // Oceanos (azul profundo -> azul turquesa raso)
-            const depth = Math.max(0, (elev + 0.75) / 0.81);
-            img.data[idx] = Math.floor(8 + depth * 28);
-            img.data[idx + 1] = Math.floor(45 + depth * 95);
-            img.data[idx + 2] = Math.floor(125 + depth * 95);
-          }
-          img.data[idx + 3] = 255;
+            ctx.fillStyle = 'rgba(241, 245, 249, 0.9)';
+            ctx.fillRect(0, 0, c.width, c.height * 0.065);
+            ctx.fillRect(0, c.height * 0.92, c.width, c.height * 0.08);
 
-          // Camada de nuvens
-          const cloudVal = pseudoNoise(sx * 1.6 + 1.4, sy * 1.8 - 0.7, sz * 1.6 + 0.9);
-          const alpha = cloudVal > 0.14 ? Math.min((cloudVal - 0.14) * 320, 225) : 0;
-          cImg.data[idx] = 255;
-          cImg.data[idx + 1] = 255;
-          cImg.data[idx + 2] = 255;
-          cImg.data[idx + 3] = alpha;
-        }
-      }
-
-      ctx.putImageData(img, 0, 0);
-      cCtx.putImageData(cImg, 0, 0);
-
-      const mapTex = new THREE.CanvasTexture(colorCanvas);
-      mapTex.colorSpace = THREE.SRGBColorSpace;
-      const cloudTex = new THREE.CanvasTexture(cloudCanvas);
-      return { mapTex, cloudTex };
-    }
-
-    const { mapTex, cloudTex } = buildEarthTextures();
-
-    const earthMat = new THREE.MeshStandardMaterial({
-      map: mapTex,
-      roughness: 0.62,
-      metalness: 0.08
-    });
-
-    const earthMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.95, QUALITY.earthSegments, QUALITY.earthSegments),
-      earthMat
-    );
-    earthMesh.name = 'earth';
-    earthGroup.add(earthMesh);
-
-    // Nuvens girando ligeiramente acima da superfície
-    const cloudsMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.975, QUALITY.earthSegments, QUALITY.earthSegments),
-      new THREE.MeshStandardMaterial({
-        map: cloudTex,
-        transparent: true,
-        opacity: 0.85,
-        depthWrite: false
-      })
-    );
-    earthGroup.add(cloudsMesh);
-
-    // Brilho atmosférico azulado
-    const earthGlow = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: createGlowTexture('rgba(56, 189, 248, 0.55)', 'rgba(14, 165, 233, 0.16)'),
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        depthWrite: false
-      })
-    );
-    earthGlow.scale.set(2.9, 2.9, 1);
-    earthGroup.add(earthGlow);
-
-    // Anel sutil de órbita
-    const orbitRing = new THREE.Mesh(
-      new THREE.RingGeometry(5.18, 5.22, isMobile ? 64 : 128),
-      new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.14
-      })
-    );
-    orbitRing.rotation.x = Math.PI / 2.15;
-    orbitRing.position.copy(sunGroup.position);
-    scene.add(orbitRing);
-
-    // ---------------------------------------------------------
-    // 7. INTERAÇÃO DE CLIQUE / TOQUE NOS ASTROS + WIKIPÉDIA API
-    // ---------------------------------------------------------
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    let downPos = { x: 0, y: 0 };
-
-    const ASTRO_CONFIG = {
-      sun: {
-        wikiTitle: 'Sol',
-        subtitle: 'Estrela Anã Amarela • Tipo G2V',
-        fallbackImg: 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b4/The_Sun_by_the_Atmospheric_Imaging_Assembly_of_NASA%27s_Solar_Dynamics_Observatory_-_20100819.jpg/480px-The_Sun_by_the_Atmospheric_Imaging_Assembly_of_NASA%27s_Solar_Dynamics_Observatory_-_20100819.jpg',
-        stats: [
-          { label: 'Temperatura', value: '5.500 °C' },
-          { label: 'Idade', value: '4,6 bi anos' },
-          { label: 'Diâmetro', value: '1,39 mi km' }
-        ]
-      },
-      earth: {
-        wikiTitle: 'Terra',
-        subtitle: 'Planeta Rochoso • 3º do Sistema Solar',
-        fallbackImg: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/97/The_Earth_seen_from_Apollo_17.jpg/480px-The_Earth_seen_from_Apollo_17.jpg',
-        stats: [
-          { label: 'Satélite', value: '1 (Lua)' },
-          { label: 'Rotação', value: '23h 56m' },
-          { label: 'Água Superf.', value: '~71%' }
-        ]
-      }
-    };
-
-    const wikiCache = {};
-    const backdrop = document.getElementById('card-backdrop');
-    const cardTitle = document.getElementById('card-title');
-    const cardSubtitle = document.getElementById('card-subtitle');
-    const cardStats = document.getElementById('card-stats');
-    const cardBody = document.getElementById('card-body');
-    const wikiLink = document.getElementById('wiki-link');
-    const avatarBox = document.getElementById('avatar-box');
-    const avatarRing = document.getElementById('avatar-ring');
-
-    async function openAstroCard(key) {
-      const cfg = ASTRO_CONFIG[key];
-      if (!cfg) return;
-
-      document.querySelectorAll('.dock-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.body === key);
-      });
-
-      // Reinicia animação da borda circular gradiente
-      avatarRing.style.animation = 'none';
-      void avatarRing.offsetWidth;
-      avatarRing.style.animation = 'spinRing 4s linear 1 forwards';
-
-      cardTitle.textContent = cfg.wikiTitle;
-      cardSubtitle.textContent = cfg.subtitle;
-      avatarBox.innerHTML = `<img src="${cfg.fallbackImg}" alt="${cfg.wikiTitle}" />`;
-
-      cardStats.innerHTML = cfg.stats.map(s => `
-        <div class="stat-chip">
-          <div class="stat-label">${s.label}</div>
-          <div class="stat-value">${s.value}</div>
-        </div>
-      `).join('');
-
-      cardBody.innerHTML = `
-        <div class="skeleton" style="width: 95%"></div>
-        <div class="skeleton" style="width: 88%"></div>
-        <div class="skeleton" style="width: 92%"></div>
-        <div class="skeleton" style="width: 74%"></div>
-      `;
-
-      wikiLink.href = `https://pt.wikipedia.org/wiki/${encodeURIComponent(cfg.wikiTitle)}`;
-      backdrop.classList.add('open');
-
-      try {
-        let data = wikiCache[key];
-        if (!data) {
-          const res = await fetch(
-            `https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cfg.wikiTitle)}`
-          );
-          if (!res.ok) throw new Error('Falha ao consultar Wikipédia');
-          data = await res.json();
-          wikiCache[key] = data;
+            return new THREE.CanvasTexture(c);
         }
 
-        if (data.thumbnail && data.thumbnail.source) {
-          avatarBox.innerHTML = `<img src="${data.thumbnail.source}" alt="${data.title}" />`;
+        function criarTexturaNuvens(size) {
+            const c = document.createElement('canvas');
+            c.width = size;
+            c.height = size / 2;
+            const ctx = c.getContext('2d');
+            ctx.clearRect(0, 0, c.width, c.height);
+
+            for (let i = 0; i < 140; i++) {
+                const x = Math.random() * c.width;
+                const y = c.height * (0.12 + Math.random() * 0.76);
+                const rx = Math.random() * (size / 14) + 12;
+                const ry = Math.random() * (size / 55) + 3;
+                ctx.beginPath();
+                ctx.ellipse(x, y, rx, ry, (Math.random() - 0.5) * 0.3, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+                ctx.fill();
+            }
+            return new THREE.CanvasTexture(c);
         }
-        if (data.content_urls && data.content_urls.desktop) {
-          wikiLink.href = data.content_urls.desktop.page;
+
+        function criarTexturaLua(size) {
+            const c = document.createElement('canvas');
+            c.width = size;
+            c.height = size / 2;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#9CA3AF';
+            ctx.fillRect(0, 0, c.width, c.height);
+
+            const crateras = mobileMode ? 55 : 160;
+            for (let i = 0; i < crateras; i++) {
+                const x = Math.random() * c.width;
+                const y = Math.random() * c.height;
+                const r = Math.random() * (size / 38) + 2;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(75, 85, 99, 0.45)' : 'rgba(229, 231, 235, 0.32)';
+                ctx.fill();
+            }
+            return new THREE.CanvasTexture(c);
         }
-        cardBody.innerHTML = `<p>${data.extract || 'Resumo indisponível no momento.'}</p>`;
-      } catch (err) {
-        cardBody.innerHTML = `<p>Não foi possível carregar o resumo online da Wikipédia agora. Clique em <strong>Ler artigo completo</strong> abaixo para abrir a página oficial.</p>`;
-      }
-    }
 
-    function closeAstroCard() {
-      backdrop.classList.remove('open');
-      document.querySelectorAll('.dock-btn').forEach(b => b.classList.remove('active'));
-    }
+        function criarSpriteBrilhoSolar() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+            const grad = ctx.createRadialGradient(128, 128, 18, 128, 128, 128);
+            grad.addColorStop(0, 'rgba(255, 244, 190, 0.95)');
+            grad.addColorStop(0.28, 'rgba(255, 179, 71, 0.55)');
+            grad.addColorStop(0.62, 'rgba(232, 110, 45, 0.18)');
+            grad.addColorStop(1, 'rgba(232, 110, 45, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 256, 256);
+            return new THREE.CanvasTexture(c);
+        }
 
-    document.getElementById('close-card').addEventListener('click', closeAstroCard);
-    backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) closeAstroCard();
-    });
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeAstroCard();
-    });
+        const segs = mobileMode ? 36 : 84;
+        const texSize = mobileMode ? 512 : 1024;
 
-    document.getElementById('btn-sun').addEventListener('click', () => openAstroCard('sun'));
-    document.getElementById('btn-earth').addEventListener('click', () => openAstroCard('earth'));
+        // Grupo principal do sistema espacial
+        const cosmosGroup = new THREE.Group();
+        scene.add(cosmosGroup);
 
-    // Clique / Tap no canvas 3D
-    canvas.addEventListener('pointerdown', (e) => {
-      downPos = { x: e.clientX, y: e.clientY };
-    });
+        // --- 1. SOL ---
+        const solGroup = new THREE.Group();
+        solGroup.position.set(mobileMode ? -1.85 : -3.2, mobileMode ? 1.15 : 0.15, 0);
+        cosmosGroup.add(solGroup);
+        sunLight.position.copy(solGroup.position);
 
-    canvas.addEventListener('pointerup', (e) => {
-      const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
-      if (dist > 6) return; // Ignora se foi apenas arraste de câmera
+        const raioSol = mobileMode ? 1.65 : 2.15;
+        const solMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(raioSol, segs, segs),
+            new THREE.MeshBasicMaterial({ map: criarTexturaSol(texSize) })
+        );
+        solMesh.userData = { astroKey: 'sol' };
+        solGroup.add(solMesh);
 
-      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        // Área de toque ampliada invisível (facilita o clique no celular)
+        const solHit = new THREE.Mesh(
+            new THREE.SphereGeometry(raioSol * 1.25, 16, 16),
+            new THREE.MeshBasicMaterial({ visible: false })
+        );
+        solHit.userData = { astroKey: 'sol' };
+        solGroup.add(solHit);
 
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects([sunMesh, earthMesh], false);
-      if (hits.length > 0) {
-        openAstroCard(hits[0].object.name);
-      }
-    });
+        // Corona solar
+        const coronaSprite = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+                map: criarSpriteBrilhoSolar(),
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            })
+        );
+        coronaSprite.scale.set(raioSol * 4.4, raioSol * 4.4, 1);
+        solGroup.add(coronaSprite);
 
-    // Cursor pointer ao passar o mouse sobre Sol ou Terra (Desktop)
-    if (!isMobile) {
-      canvas.addEventListener('pointermove', (e) => {
-        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
-        raycaster.setFromCamera(pointer, camera);
-        const hits = raycaster.intersectObjects([sunMesh, earthMesh], false);
-        canvas.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
-      });
-    }
+        // --- 2. TERRA ---
+        const terraGroup = new THREE.Group();
+        terraGroup.position.set(mobileMode ? 1.75 : 3.25, mobileMode ? -1.35 : -0.15, 0.6);
+        cosmosGroup.add(terraGroup);
 
-    // ---------------------------------------------------------
-    // 8. LOOP DE ANIMAÇÃO + PROJEÇÃO DOS RÓTULOS 3D
-    // ---------------------------------------------------------
-    const tagSun = document.getElementById('tag-sun');
-    const tagEarth = document.getElementById('tag-earth');
-    const tempVec = new THREE.Vector3();
+        const raioTerra = mobileMode ? 0.92 : 1.08;
+        const terraMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(raioTerra, segs, segs),
+            new THREE.MeshPhongMaterial({
+                map: criarTexturaTerra(texSize),
+                specular: new THREE.Color(0x38BDF8),
+                shininess: mobileMode ? 14 : 26
+            })
+        );
+        terraMesh.rotation.z = 0.41; // Inclinação axial de 23.4°
+        terraMesh.userData = { astroKey: 'terra' };
+        terraGroup.add(terraMesh);
 
-    function updateTag(obj, yOffset, el) {
-      obj.getWorldPosition(tempVec);
-      tempVec.y += yOffset;
-      tempVec.project(camera);
+        const terraHit = new THREE.Mesh(
+            new THREE.SphereGeometry(raioTerra * 1.38, 16, 16),
+            new THREE.MeshBasicMaterial({ visible: false })
+        );
+        terraHit.userData = { astroKey: 'terra' };
+        terraGroup.add(terraHit);
 
-      const visible = tempVec.z < 1 && !backdrop.classList.contains('open');
-      el.style.opacity = visible ? '1' : '0';
-      if (visible) {
-        const x = (tempVec.x * 0.5 + 0.5) * window.innerWidth;
-        const y = (-(tempVec.y * 0.5) + 0.5) * window.innerHeight;
-        el.style.left = `${x}px`;
-        el.style.top = `${y}px`;
-      }
-    }
+        // Camada de nuvens e atmosfera no PC
+        let nuvensMesh = null;
+        if (!mobileMode) {
+            nuvensMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(raioTerra * 1.018, 64, 64),
+                new THREE.MeshPhongMaterial({
+                    map: criarTexturaNuvens(1024),
+                    transparent: true,
+                    opacity: 0.85,
+                    depthWrite: false
+                })
+            );
+            terraGroup.add(nuvensMesh);
 
-    const clock = new THREE.Clock();
+            // Brilho atmosférico azul (Fresnel)
+            const atmoMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(raioTerra * 1.065, 48, 48),
+                new THREE.MeshBasicMaterial({
+                    color: 0x38BDF8,
+                    transparent: true,
+                    opacity: 0.16,
+                    side: THREE.BackSide,
+                    blending: THREE.AdditiveBlending
+                })
+            );
+            terraGroup.add(atmoMesh);
+        }
 
-    function animate() {
-      requestAnimationFrame(animate);
-      const elapsed = clock.getElapsedTime();
+        // --- 3. LUA (Orbitando a Terra) ---
+        const luaOrbitPivot = new THREE.Group();
+        terraGroup.add(luaOrbitPivot);
 
-      // Atualiza shader do Sol e rotações
-      sunUniforms.uTime.value = elapsed;
-      sunMesh.rotation.y = elapsed * 0.08;
+        const raioLua = mobileMode ? 0.25 : 0.29;
+        const distanciaLua = mobileMode ? 1.55 : 1.92;
+        const luaMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(raioLua, mobileMode ? 24 : 42, mobileMode ? 24 : 42),
+            new THREE.MeshStandardMaterial({
+                map: criarTexturaLua(mobileMode ? 256 : 512),
+                roughness: 0.9
+            })
+        );
+        luaMesh.position.set(distanciaLua, 0.18, 0);
+        luaMesh.userData = { astroKey: 'lua' };
+        luaOrbitPivot.add(luaMesh);
 
-      // Órbita suave da Terra ao redor do Sol
-      const orbitAngle = elapsed * 0.16;
-      const orbitRadius = 5.2;
-      earthGroup.position.x = sunGroup.position.x + Math.cos(orbitAngle) * orbitRadius;
-      earthGroup.position.z = sunGroup.position.z + Math.sin(orbitAngle) * orbitRadius;
+        const luaHit = new THREE.Mesh(
+            new THREE.SphereGeometry(raioLua * 2.1, 12, 12),
+            new THREE.MeshBasicMaterial({ visible: false })
+        );
+        luaHit.position.copy(luaMesh.position);
+        luaHit.userData = { astroKey: 'lua' };
+        luaOrbitPivot.add(luaHit);
 
-      earthMesh.rotation.y = elapsed * 0.42;
-      cloudsMesh.rotation.y = elapsed * 0.52;
+        // Anel orbital sutil da Lua ao redor da Terra
+        const ringGeo = new THREE.RingGeometry(distanciaLua - 0.012, distanciaLua + 0.012, mobileMode ? 48 : 96);
+        const ringMat = new THREE.MeshBasicMaterial({
+            color: 0x94A3B8,
+            transparent: true,
+            opacity: 0.22,
+            side: THREE.DoubleSide
+        });
+        const luaOrbitRing = new THREE.Mesh(ringGeo, ringMat);
+        luaOrbitRing.rotation.x = Math.PI / 2.15;
+        terraGroup.add(luaOrbitRing);
 
-      starField.rotation.y = elapsed * 0.008;
+        // Poeira espacial 3D leve no PC
+        let poeira3D = null;
+        if (!mobileMode) {
+            const pGeo = new THREE.BufferGeometry();
+            const pCount = 450;
+            const pPos = new Float32Array(pCount * 3);
+            for (let i = 0; i < pCount * 3; i += 3) {
+                pPos[i] = (Math.random() - 0.5) * 34;
+                pPos[i + 1] = (Math.random() - 0.5) * 22;
+                pPos[i + 2] = (Math.random() - 0.5) * 24 - 4;
+            }
+            pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+            poeira3D = new THREE.Points(
+                pGeo,
+                new THREE.PointsMaterial({ color: 0xE2E8F0, size: 0.055, transparent: true, opacity: 0.55 })
+            );
+            scene.add(poeira3D);
+        }
 
-      controls.update();
-      updateTag(sunGroup, 2.55, tagSun);
-      updateTag(earthGroup, 1.35, tagEarth);
+        // =========================================================
+        // 4. SELEÇÃO DE ASTROS, FOCO DA CÂMERA E CARD DA WIKIPÉDIA
+        // =========================================================
+        let astroSelecionado = null;
+        const astrosMap = {
+            sol: { mesh: solMesh, raio: raioSol },
+            terra: { mesh: terraMesh, raio: raioTerra },
+            lua: { mesh: luaMesh, raio: raioLua }
+        };
 
-      renderer.render(scene, camera);
-    }
+        function focarAstro(chave) {
+            if (!astrosMap[chave]) return;
 
-    animate();
+            // Garante que estamos no slide 0 (Explorar 3D)
+            if (slideAtual !== 0) {
+                const btnSlide0 = document.querySelector('#glass-header nav .nav-pill[data-slide="0"]');
+                if (btnSlide0) animarLetrasDoBotao(btnSlide0);
+                irParaSlide(0);
+            }
 
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-  </script>
+            astroSelecionado = chave;
+            const info = ASTROS_DATA[chave];
+            const obj = astrosMap[chave];
+
+            // Preenche dados do card da Wikipédia
+            const badgeEl = document.getElementById('wiki-badge-type');
+            badgeEl.textContent = info.badge;
+            badgeEl.className = `px-3 py-1 rounded-full border text-[11px] font-semibold ${info.badgeClass}`;
+
+            document.getElementById('wiki-card-title').textContent = info.nome;
+            document.getElementById('wiki-card-subtitle').textContent = info.subtitulo;
+            document.getElementById('stat-diameter').textContent = info.diametro;
+            document.getElementById('stat-temp').textContent = info.temperatura;
+            document.getElementById('wiki-card-link').href = info.wikiUrl;
+            connectorLine.setAttribute('stroke', info.corConector);
+            connectorDot.setAttribute('fill', info.corConector);
+
+            carregarResumoWikipedia(chave);
+
+            // Ativa desfoque das estrelas atrás do astro
+            spaceStage.classList.add('is-focused');
+            wikiCard.classList.add('is-open');
+            connectorSvg.classList.add('is-visible');
+
+            const hint = document.getElementById('explore-hint-pill');
+            if (hint) hint.style.opacity = '0.35';
+
+            // Calcula posição alvo da câmera para deixar o astro de um lado e o card ao lado dele
+            const worldPos = new THREE.Vector3();
+            obj.mesh.getWorldPosition(worldPos);
+
+            const mobile = isTelaCelular();
+            const dist = mobile ? obj.raio * 5.2 + 2.2 : obj.raio * 3.6 + 2.4;
+
+            if (mobile) {
+                lookTarget.set(worldPos.x, worldPos.y - obj.raio * 1.15, worldPos.z);
+                camTargetPos.set(worldPos.x, worldPos.y + 0.4, worldPos.z + dist);
+            } else {
+                // Desloca o foco ligeiramente para a direita para que o astro fique à esquerda e o card surja logo ao lado direito
+                lookTarget.set(worldPos.x + obj.raio * 1.05, worldPos.y, worldPos.z);
+                camTargetPos.set(worldPos.x + obj.raio * 1.05, worldPos.y + 0.25, worldPos.z + dist);
+            }
+        }
+
+        function limparFocoAstro() {
+            astroSelecionado = null;
+            spaceStage.classList.remove('is-focused');
+            wikiCard.classList.remove('is-open');
+            connectorSvg.classList.remove('is-visible');
+
+            const hint = document.getElementById('explore-hint-pill');
+            if (hint) hint.style.opacity = '1';
+
+            lookTarget.set(0, 0, 0);
+            camTargetPos.copy(getCameraDefaultPos());
+        }
+
+        function atualizarPosicaoCardAoLadoDoAstro() {
+            if (!astroSelecionado || !astrosMap[astroSelecionado]) return;
+
+            const obj = astrosMap[astroSelecionado];
+            const worldPos = new THREE.Vector3();
+            obj.mesh.getWorldPosition(worldPos);
+
+            // Atualiza continuamente o acompanhamento da Lua caso ela esteja orbitando
+            if (astroSelecionado === 'lua') {
+                const mobile = isTelaCelular();
+                if (mobile) {
+                    lookTarget.set(worldPos.x, worldPos.y - 1.1, worldPos.z);
+                    camTargetPos.set(worldPos.x, worldPos.y + 0.3, worldPos.z + 3.8);
+                } else {
+                    lookTarget.set(worldPos.x + 0.42, worldPos.y, worldPos.z);
+                    camTargetPos.set(worldPos.x + 0.42, worldPos.y + 0.15, worldPos.z + 3.5);
+                }
+            }
+
+            // Projeta o centro e a borda direita do astro 3D para coordenadas de tela
+            const centerProj = worldPos.clone().project(camera);
+            const edgeWorld = worldPos.clone().add(new THREE.Vector3(obj.raio, 0, 0));
+            const edgeProj = edgeWorld.project(camera);
+
+            const cx = (centerProj.x * 0.5 + 0.5) * window.innerWidth;
+            const cy = (-centerProj.y * 0.5 + 0.5) * window.innerHeight;
+            const ex = (edgeProj.x * 0.5 + 0.5) * window.innerWidth;
+            const screenRadius = Math.max(24, Math.abs(ex - cx));
+
+            const cardRect = wikiCard.getBoundingClientRect();
+            const cardW = cardRect.width || Math.min(390, window.innerWidth - 32);
+            const cardH = cardRect.height || 310;
+
+            let cardX, cardY, anchorX, anchorY;
+
+            if (isTelaCelular()) {
+                cardX = (window.innerWidth - cardW) / 2;
+                cardY = Math.min(window.innerHeight - cardH - 84, Math.max(cy + screenRadius + 18, window.innerHeight * 0.44));
+                anchorX = cardX + cardW * 0.5;
+                anchorY = cardY;
+            } else {
+                // Posiciona o card imediatamente ao lado direito do Sol/Terra
+                const preferRight = cx + screenRadius + 28 + cardW < window.innerWidth - 24;
+                if (preferRight) {
+                    cardX = cx + screenRadius + 28;
+                    anchorX = cardX;
+                } else {
+                    cardX = Math.max(24, cx - screenRadius - 28 - cardW);
+                    anchorX = cardX + cardW;
+                }
+                cardY = Math.min(
+                    window.innerHeight - cardH - 28,
+                    Math.max(82, cy - cardH * 0.46)
+                );
+                anchorY = cardY + Math.min(80, cardH * 0.35);
+            }
+
+            wikiCard.style.left = `${Math.round(cardX)}px`;
+            wikiCard.style.top = `${Math.round(cardY)}px`;
+
+            // Atualiza linha óptica entre a borda do astro e o card
+            const edgeStartX = isTelaCelular() ? cx : (cardX > cx ? cx + screenRadius * 0.88 : cx - screenRadius * 0.88);
+            const edgeStartY = isTelaCelular() ? cy + screenRadius * 0.85 : cy;
+
+            connectorLine.setAttribute('x1', edgeStartX.toFixed(1));
+            connectorLine.setAttribute('y1', edgeStartY.toFixed(1));
+            connectorLine.setAttribute('x2', anchorX.toFixed(1));
+            connectorLine.setAttribute('y2', anchorY.toFixed(1));
+            connectorDot.setAttribute('cx', edgeStartX.toFixed(1));
+            connectorDot.setAttribute('cy', edgeStartY.toFixed(1));
+        }
+
+        // Raycaster para clique/toque direto no Sol, Terra ou Lua
+        const raycaster = new THREE.Raycaster();
+        const pointerNDC = new THREE.Vector2();
+        const clickTargets = [solHit, solMesh, terraHit, terraMesh, luaHit, luaMesh];
+
+        let rotacaoOrbitY = 0;
+        let rotacaoOrbitX = 0;
+        let velOrbitY = 0;
+        let velOrbitX = 0;
+        let arrastando3D = false;
+        let moveuNo3D = false;
+        let prev3DX = 0;
+        let prev3DY = 0;
+
+        canvas3D.addEventListener('pointerdown', (e) => {
+            arrastando3D = true;
+            moveuNo3D = false;
+            prev3DX = e.clientX;
+            prev3DY = e.clientY;
+            velOrbitX = 0;
+            velOrbitY = 0;
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            // Cursor pointer ao passar sobre o Sol/Terra no PC
+            if (!mobileMode && !arrastando3D && slideAtual === 0) {
+                pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+                pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(pointerNDC, camera);
+                const hits = raycaster.intersectObjects(clickTargets, false);
+                canvas3D.classList.toggle('is-hovering-astro', hits.length > 0);
+            }
+
+            if (!arrastando3D) return;
+            const dx = e.clientX - prev3DX;
+            const dy = e.clientY - prev3DY;
+            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+                moveuNo3D = true;
+            }
+            velOrbitY = dx * 0.0045;
+            velOrbitX = dy * 0.003;
+            rotacaoOrbitY += velOrbitY;
+            rotacaoOrbitX = Math.max(-0.55, Math.min(0.55, rotacaoOrbitX + velOrbitX));
+            prev3DX = e.clientX;
+            prev3DY = e.clientY;
+        }, { passive: true });
+
+        window.addEventListener('pointerup', (e) => {
+            if (!arrastando3D) return;
+            arrastando3D = false;
+
+            // Se foi um clique/toque limpo (sem arrastar), testa colisão com Sol, Terra ou Lua
+            if (!moveuNo3D && slideAtual === 0) {
+                pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+                pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(pointerNDC, camera);
+                const hits = raycaster.intersectObjects(clickTargets, false);
+
+                if (hits.length > 0 && hits[0].object.userData.astroKey) {
+                    focarAstro(hits[0].object.userData.astroKey);
+                } else if (astroSelecionado) {
+                    limparFocoAstro();
+                }
+            }
+        });
+
+        // Zoom com roda do mouse no PC
+        canvas3D.addEventListener('wheel', (e) => {
+            if (slideAtual !== 0) return;
+            e.preventDefault();
+            camTargetPos.z = Math.max(4.5, Math.min(20, camTargetPos.z + e.deltaY * 0.006));
+        }, { passive: false });
+
+        // Botões de atalho e fechar card
+        document.querySelectorAll('[data-focus-astro]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                focarAstro(btn.dataset.focusAstro);
+            });
+        });
+
+        document.getElementById('btn-close-wiki').addEventListener('click', limparFocoAstro);
+        const btnResetView = document.getElementById('btn-reset-view');
+        if (btnResetView) btnResetView.addEventListener('click', limparFocoAstro);
+
+        // =========================================================
+        // 5. LOOP DE ANIMAÇÃO 3D OTIMIZADO
+        // =========================================================
+        let lastFrameTime = 0;
+        function animarEspaco(now) {
+            requestAnimationFrame(animarEspaco);
+
+            // No celular, limita a ~45fps quando em abas secundárias para economizar bateria e RAM
+            if (mobileMode && slideAtual !== 0 && now - lastFrameTime < 40) return;
+            lastFrameTime = now;
+
+            const t = now * 0.001;
+
+            // Rotação dos astros
+            solMesh.rotation.y += mobileMode ? 0.0018 : 0.0024;
+            terraMesh.rotation.y += mobileMode ? 0.0035 : 0.0048;
+            if (nuvensMesh) nuvensMesh.rotation.y += 0.0062;
+
+            // Órbita da Lua ao redor da Terra (desacelera quando a Lua está selecionada para facilitar leitura)
+            const luaSpeed = astroSelecionado === 'lua' ? 0.0015 : 0.0065;
+            luaOrbitPivot.rotation.y += luaSpeed;
+            luaMesh.rotation.y += 0.004;
+
+            // Pulsação sutil da corona solar
+            const pulse = 1 + Math.sin(t * 2.1) * 0.035;
+            coronaSprite.scale.set(raioSol * 4.4 * pulse, raioSol * 4.4 * pulse, 1);
+
+            // Inércia da rotação manual do usuário
+            if (!arrastando3D) {
+                rotacaoOrbitY += velOrbitY;
+                rotacaoOrbitX = Math.max(-0.55, Math.min(0.55, rotacaoOrbitX + velOrbitX));
+                velOrbitY *= 0.92;
+                velOrbitX *= 0.92;
+            }
+            cosmosGroup.rotation.y = rotacaoOrbitY;
+            cosmosGroup.rotation.x = rotacaoOrbitX;
+
+            if (poeira3D) {
+                poeira3D.rotation.y = rotacaoOrbitY * 0.35 + t * 0.012;
+            }
+
+            // Interpolação suave da câmera
+            const lerpFactor = mobileMode ? 0.09 : 0.075;
+            camCurrentPos.lerp(camTargetPos, lerpFactor);
+            lookCurrent.lerp(lookTarget, lerpFactor);
+            camera.position.copy(camCurrentPos);
+            camera.lookAt(lookCurrent);
+
+            if (!astroSelecionado && !mobileMode) {
+                desenharEstrelasNitidas(now);
+            }
+
+            if (astroSelecionado) {
+                atualizarPosicaoCardAoLadoDoAstro();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        requestAnimationFrame(animarEspaco);
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            gerarCampoEstrelas();
+            desenharEstrelasNitidas(0);
+            if (!astroSelecionado) {
+                camTargetPos.copy(getCameraDefaultPos());
+            }
+        });
+
+        // =========================================================
+        // 6. FÍSICA DE PRESSIONAR / PUXAR BORDA (DESKTOP)
+        // =========================================================
+        let elementoArrastado = null;
+        let inicioX = 0;
+        let inicioY = 0;
+        let arrastouSignificativamente = false;
+
+        document.addEventListener('pointerdown', (e) => {
+            if (e.pointerType !== 'mouse' || isTelaCelular()) return;
+            const alvo = e.target.closest('.g-press');
+            if (!alvo) return;
+
+            elementoArrastado = alvo;
+            inicioX = e.clientX;
+            inicioY = e.clientY;
+            arrastouSignificativamente = false;
+
+            alvo.classList.add('is-dragging');
+            alvo.style.transform = 'translate3d(0px, 1.5px, 0px) scale(0.985)';
+
+            const rect = alvo.getBoundingClientRect();
+            const ripple = document.createElement('span');
+            const size = Math.max(rect.width, rect.height);
+            ripple.style.width = ripple.style.height = `${size}px`;
+            ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+            ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+            ripple.className = 'g-ripple';
+            alvo.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 550);
+        });
+
+        document.addEventListener('pointermove', (e) => {
+            if (!elementoArrastado) return;
+
+            const deltaX = e.clientX - inicioX;
+            const deltaY = e.clientY - inicioY;
+
+            if (Math.abs(deltaX) > 6 || Math.abs(deltaY) > 6) {
+                arrastouSignificativamente = true;
+            }
+
+            const pullY = deltaY >= 0
+                ? 4.5 * (1 - Math.exp(-deltaY / 70))
+                : -3 * (1 - Math.exp(deltaY / 50));
+
+            const pullX = Math.sign(deltaX) * 3.5 * (1 - Math.exp(-Math.abs(deltaX) / 70));
+
+            const puxarBaixo = Math.max(0, deltaY);
+            const bordaInferior = Math.min(28, 16 + puxarBaixo * 0.22).toFixed(1);
+            const bordaSuperior = Math.max(8, 16 - puxarBaixo * 0.08).toFixed(1);
+
+            const scaleX = (0.985 + Math.abs(pullX) * 0.0015).toFixed(4);
+            const scaleY = (0.985 + Math.max(0, pullY) * 0.002).toFixed(4);
+
+            elementoArrastado.style.transform =
+                `translate3d(${pullX.toFixed(1)}px, ${(pullY + 1.5).toFixed(1)}px, 0px) scale(${scaleX}, ${scaleY})`;
+            elementoArrastado.style.borderRadius =
+                `${bordaSuperior}px ${bordaSuperior}px ${bordaInferior}px ${bordaInferior}px`;
+        });
+
+        function finalizarArrasto() {
+            if (!elementoArrastado) return;
+            const el = elementoArrastado;
+            elementoArrastado = null;
+
+            el.classList.remove('is-dragging');
+            el.style.transform = '';
+            el.style.borderRadius = '';
+
+            if (arrastouSignificativamente) {
+                const bloquearClique = (ev) => {
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                };
+                el.addEventListener('click', bloquearClique, { capture: true, once: true });
+                setTimeout(() => {
+                    el.removeEventListener('click', bloquearClique, { capture: true });
+                }, 60);
+            }
+        }
+
+        document.addEventListener('pointerup', finalizarArrasto);
+        document.addEventListener('pointercancel', finalizarArrasto);
+
+        // =========================================================
+        // 7. REFRAÇÃO ÓPTICA DO VIDRO NO DESKTOP
+        // =========================================================
+        const vidrosCache = document.querySelectorAll('.liquid-glass');
+
+        document.addEventListener('pointermove', (e) => {
+            if (e.pointerType !== 'mouse' || isTelaCelular()) return;
+            vidrosCache.forEach(vidro => {
+                const rect = vidro.getBoundingClientRect();
+                const pertoHorizontal = e.clientX >= rect.left - 30 && e.clientX <= rect.right + 30;
+                const pertoVertical = e.clientY >= rect.top - 20 && e.clientY <= rect.bottom + 35;
+                if (pertoHorizontal && pertoVertical) {
+                    vidro.style.setProperty('--mx', `${(e.clientX - rect.left).toFixed(0)}px`);
+                    vidro.style.setProperty('--my', `${(e.clientY - rect.top).toFixed(0)}px`);
+                    vidro.classList.add('glass-refracting');
+                } else {
+                    vidro.classList.remove('glass-refracting');
+                }
+            });
+        }, { passive: true });
+
+        function pulsarRefracaoVidroTopo() {
+            if (isTelaCelular()) return;
+            const pilulasTopo = document.querySelectorAll('#glass-header .liquid-glass');
+            pilulasTopo.forEach((pill, i) => {
+                setTimeout(() => {
+                    pill.classList.add('glass-refracting');
+                    setTimeout(() => pill.classList.remove('glass-refracting'), 450);
+                }, i * 40);
+            });
+        }
+
+        // =========================================================
+        // 8. NAVEGAÇÃO DESLIZANTE LATERAL + BOING NOS BOTÕES
+        // =========================================================
+        let slideAtual = 0;
+        const slidesTrack = document.getElementById('slides-track');
+        const paineis = document.querySelectorAll('.slide-panel');
+        const navPills = document.querySelectorAll('.nav-pill');
+        const totalSlides = paineis.length;
+        const btnPrevSlide = document.getElementById('btn-prev-slide');
+        const btnNextSlide = document.getElementById('btn-next-slide');
+        const pageDots = document.querySelectorAll('#page-dots-bar .page-dot');
+        let slideTransitionTimeout = null;
+
+        const iconesPagina = {
+            orbit: '<svg class="w-full h-full" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M3.6 15.4C2.2 13.1 4.8 9.2 9.5 6.8c4.7-2.4 9.7-2.5 11.1-.2 1.4 2.3-1.2 6.2-5.9 8.6-4.7 2.4-9.7 2.5-11.1.2z"/></svg>',
+            astros: '<svg class="w-full h-full" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636"/><circle cx="12" cy="12" r="4"/></svg>',
+            curiosidades: '<svg class="w-full h-full" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>'
+        };
+
+        document.querySelectorAll('#glass-header nav .nav-pill').forEach(pill => {
+            const textoOriginal = pill.textContent.trim();
+            if (!textoOriginal) return;
+
+            const iconKey = pill.dataset.icon || 'orbit';
+            const iconWrap = document.createElement('span');
+            iconWrap.className = 'nav-static-icon inline-flex items-center justify-center';
+            iconWrap.innerHTML = iconesPagina[iconKey] || iconesPagina.orbit;
+
+            const labelWrap = document.createElement('span');
+            labelWrap.className = 'nav-expand-label';
+
+            [...textoOriginal].forEach(char => {
+                const span = document.createElement('span');
+                span.className = 'nav-letter';
+                span.textContent = char === ' ' ? '\u00A0' : char;
+                labelWrap.appendChild(span);
+            });
+
+            pill.textContent = '';
+            pill.appendChild(iconWrap);
+            pill.appendChild(labelWrap);
+        });
+
+        function calcularLargurasNavPills() {
+            const mobile = isTelaCelular();
+            document.querySelectorAll('#glass-header nav .nav-pill').forEach(pill => {
+                const iconEl = pill.querySelector('.nav-static-icon');
+                const labelEl = pill.querySelector('.nav-expand-label');
+                if (!iconEl || !labelEl) return;
+
+                const prevMax = labelEl.style.maxWidth;
+                labelEl.style.maxWidth = 'none';
+                const labelWidth = Math.ceil(labelEl.scrollWidth);
+                labelEl.style.maxWidth = prevMax;
+
+                const basePx = mobile
+                    ? (16 + 19.2 + 6.7 + 17.6 + 4)
+                    : (14 + 16 + 7.2 + 15.2 + 3);
+                const totalPx = Math.ceil(basePx + labelWidth);
+                pill.style.setProperty('--pill-expanded-w', `${totalPx}px`);
+            });
+        }
+
+        calcularLargurasNavPills();
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(calcularLargurasNavPills);
+        }
+        window.addEventListener('resize', calcularLargurasNavPills);
+
+        function expandirBotaoTopo(pillAtivo) {
+            document.querySelectorAll('#glass-header nav .nav-pill').forEach(pill => {
+                if (pill === pillAtivo) {
+                    pill.classList.add('nav-expanded');
+                } else {
+                    pill.classList.remove('nav-expanded');
+                }
+            });
+        }
+
+        function animarLetrasDoBotao(pill) {
+            expandirBotaoTopo(pill);
+            if (isTelaCelular()) return;
+
+            const letras = pill.querySelectorAll('.nav-letter');
+            letras.forEach((letra, idx) => {
+                setTimeout(() => {
+                    letra.classList.add('letter-pop');
+                    setTimeout(() => {
+                        letra.classList.remove('letter-pop');
+                    }, 280);
+                }, idx * 24);
+            });
+        }
+
+        function animarLogoBoing() {
+            const brandPillTitle = document.getElementById('brand-pill-title');
+            if (!brandPillTitle) return;
+            brandPillTitle.classList.remove('brand-title-pop');
+            void brandPillTitle.offsetWidth;
+            brandPillTitle.classList.add('brand-title-pop');
+            setTimeout(() => {
+                brandPillTitle.classList.remove('brand-title-pop');
+            }, 620);
+        }
+
+        function atualizarSetasPagina() {
+            if (btnPrevSlide) {
+                btnPrevSlide.classList.toggle('is-disabled', slideAtual <= 0);
+                btnPrevSlide.setAttribute('aria-disabled', slideAtual <= 0 ? 'true' : 'false');
+            }
+            if (btnNextSlide) {
+                btnNextSlide.classList.toggle('is-disabled', slideAtual >= totalSlides - 1);
+                btnNextSlide.setAttribute('aria-disabled', slideAtual >= totalSlides - 1 ? 'true' : 'false');
+            }
+            pageDots.forEach((dot, idx) => {
+                dot.classList.toggle('is-active', idx === slideAtual);
+            });
+        }
+
+        function irParaSlide(indice) {
+            if (indice < 0 || indice >= totalSlides || indice === slideAtual) return;
+            slideAtual = indice;
+
+            // Fecha card flutuante da Wikipédia se mudar para as abas de lista
+            if (indice !== 0 && astroSelecionado) {
+                limparFocoAstro();
+            }
+
+            clearTimeout(slideTransitionTimeout);
+            pulsarRefracaoVidroTopo();
+            atualizarSetasPagina();
+
+            paineis.forEach((painel, idx) => {
+                if (idx === indice) {
+                    painel.classList.remove('inactive-panel');
+                    painel.classList.remove('g-enter');
+                    void painel.offsetWidth;
+                    painel.classList.add('g-enter');
+                }
+            });
+
+            slidesTrack.style.transform = `translate3d(-${indice * (100 / totalSlides)}%, 0, 0)`;
+
+            navPills.forEach(pill => {
+                const targetSlide = parseInt(pill.dataset.slide, 10);
+                if (pill.closest('nav')) {
+                    if (targetSlide === indice) {
+                        pill.classList.remove('liquid-glass');
+                        pill.classList.add('liquid-glass-active');
+                        pill.classList.add('nav-expanded');
+                    } else {
+                        pill.classList.remove('liquid-glass-active');
+                        pill.classList.add('liquid-glass');
+                        pill.classList.remove('nav-expanded');
+                    }
+                }
+            });
+
+            if (window.scrollY > 8) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
+            const duracao = isTelaCelular() ? 570 : 860;
+            slideTransitionTimeout = setTimeout(() => {
+                paineis.forEach((painel, idx) => {
+                    if (idx !== slideAtual) {
+                        painel.classList.add('inactive-panel');
+                    }
+                });
+            }, duracao);
+        }
+
+        navPills.forEach(pill => {
+            pill.addEventListener('click', () => {
+                if (pill.id === 'brand-pill') {
+                    animarLogoBoing();
+                    limparFocoAstro();
+                }
+                const destino = parseInt(pill.dataset.slide, 10);
+                if (!isNaN(destino)) {
+                    const botaoNavCorrespondente = document.querySelector(`#glass-header nav .nav-pill[data-slide="${destino}"]`);
+                    if (botaoNavCorrespondente) {
+                        animarLetrasDoBotao(botaoNavCorrespondente);
+                    }
+                    irParaSlide(destino);
+                }
+            });
+        });
+
+        pageDots.forEach(dot => {
+            dot.addEventListener('click', () => {
+                const destino = parseInt(dot.dataset.slide, 10);
+                if (!isNaN(destino)) {
+                    const botaoNavCorrespondente = document.querySelector(`#glass-header nav .nav-pill[data-slide="${destino}"]`);
+                    if (botaoNavCorrespondente) {
+                        animarLetrasDoBotao(botaoNavCorrespondente);
+                    }
+                    irParaSlide(destino);
+                }
+            });
+        });
+
+        if (btnPrevSlide) {
+            btnPrevSlide.addEventListener('click', () => {
+                if (slideAtual > 0) {
+                    const destino = slideAtual - 1;
+                    const botaoNav = document.querySelector(`#glass-header nav .nav-pill[data-slide="${destino}"]`);
+                    if (botaoNav) animarLetrasDoBotao(botaoNav);
+                    irParaSlide(destino);
+                }
+            });
+        }
+
+        if (btnNextSlide) {
+            btnNextSlide.addEventListener('click', () => {
+                if (slideAtual < totalSlides - 1) {
+                    const destino = slideAtual + 1;
+                    const botaoNav = document.querySelector(`#glass-header nav .nav-pill[data-slide="${destino}"]`);
+                    if (botaoNav) animarLetrasDoBotao(botaoNav);
+                    irParaSlide(destino);
+                }
+            });
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && astroSelecionado) {
+                limparFocoAstro();
+                return;
+            }
+            if (
+                e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+                ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) ||
+                e.target.isContentEditable
+            ) {
+                return;
+            }
+            if (e.key === 'ArrowLeft' && slideAtual > 0) {
+                e.preventDefault();
+                const destino = slideAtual - 1;
+                const botaoNav = document.querySelector(`#glass-header nav .nav-pill[data-slide="${destino}"]`);
+                if (botaoNav) animarLetrasDoBotao(botaoNav);
+                irParaSlide(destino);
+            } else if (e.key === 'ArrowRight' && slideAtual < totalSlides - 1) {
+                e.preventDefault();
+                const destino = slideAtual + 1;
+                const botaoNav = document.querySelector(`#glass-header nav .nav-pill[data-slide="${destino}"]`);
+                if (botaoNav) animarLetrasDoBotao(botaoNav);
+                irParaSlide(destino);
+            }
+        });
+
+        atualizarSetasPagina();
+
+        // =========================================================
+        // 9. ANIMAÇÃO DE ENTRADA DA BARRA DE NAVEGAÇÃO (BOING)
+        // =========================================================
+        const headerNavGroup = document.getElementById('header-nav-group');
+        animarLogoBoing();
+
+        if (headerNavGroup) {
+            const pillsTopo = [...headerNavGroup.querySelectorAll('.nav-pill')];
+            const ordemOutros = [...pillsTopo]
+                .filter(pill => parseInt(pill.dataset.slide, 10) !== 0)
+                .sort((a, b) => parseInt(b.dataset.slide, 10) - parseInt(a.dataset.slide, 10));
+
+            setTimeout(() => {
+                const passoExpansaoMs = 150;
+                const pausaAbertaMs = 460;
+                const passoRecolhimentoMs = 100;
+
+                const pillAtivo = pillsTopo.find(p => parseInt(p.dataset.slide, 10) === slideAtual);
+                if (pillAtivo) pillAtivo.classList.add('nav-expanded');
+
+                ordemOutros.forEach((pill, idx) => {
+                    setTimeout(() => {
+                        pill.classList.add('nav-expanded');
+                    }, idx * passoExpansaoMs);
+                });
+
+                const inicioRecolhimentoMs = (ordemOutros.length - 1) * passoExpansaoMs + pausaAbertaMs;
+
+                ordemOutros.forEach((pill, idx) => {
+                    setTimeout(() => {
+                        if (parseInt(pill.dataset.slide, 10) !== slideAtual) {
+                            pill.classList.remove('nav-expanded');
+                        }
+                    }, inicioRecolhimentoMs + idx * passoRecolhimentoMs);
+                });
+            }, 520);
+        }
+    </script>
 </body>
 </html>
